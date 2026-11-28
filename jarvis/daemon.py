@@ -1450,7 +1450,10 @@ def main() -> None:
     PERF.mark("settings loaded")
     jarvis = Jarvis(config, lambda *a: bar_ref["bar"].confirm(*a), background_models=True)
     jarvis.watchdog = watchdog
+    from .ui import theme as UI
+    UI.set_text_size(config.ui_text_size)
     bar = CommandBar(jarvis.handle)
+    bar.set_persona(config.persona_name, config.persona_address)
     bar.saved_pos = tuple(config.bar_pos) if config.bar_pos else None        # where you left it
     bar.mini_pos = tuple(config.bar_mini_pos) if config.bar_mini_pos else None
 

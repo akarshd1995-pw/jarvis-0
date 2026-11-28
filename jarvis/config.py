@@ -113,6 +113,7 @@ class Config:
     pause_heavy_on_battery: bool = True
     workspace_apps: dict = field(default_factory=lambda: {        # what "coding mode" / "study mode" open
         "coding": ["cursor", "claude", "chrome", "terminal"], "study": ["chrome", "notepad"]})
+    ui_text_size: str = "large"             # chat bar text: normal | large | extra large
     chat_model: bool = True                 # phase 27: Jarvis-LM for small talk, once trained and above the bar
     chat_model_below_bar: bool = False      # use it even if its grade missed the bar (your call, for testing)
     care_temp_dir: str = ""                 # phase 37: empty = Windows' own temp folder

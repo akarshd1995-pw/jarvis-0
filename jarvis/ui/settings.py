@@ -179,6 +179,7 @@ class SettingsWindow:
         self.p_tone = tk.StringVar(value=c.persona_tone)
         self.p_model = tk.BooleanVar(value=c.persona_model)
         self.p_chat = tk.BooleanVar(value=c.chat_model)
+        self.text_size = tk.StringVar(value=c.ui_text_size)
         self.p_chat_any = tk.BooleanVar(value=c.chat_model_below_bar)
         self.hud_on = tk.BooleanVar(value=c.hud_enabled)
         self.hud_corner = tk.StringVar(value=c.hud_corner)
@@ -227,6 +228,8 @@ class SettingsWindow:
         if name == "General":
             self._title(pg, "General", "How you call Jarvis and how sure it must be before acting.")
             self._row(pg, "Hotkey", lambda p: self._entry(p, self.hotkey, 18), "Opens the command bar, e.g. ctrl+alt+j")
+            self._row(pg, "Chat text size", lambda p: self._combo(p, self.text_size, ["normal", "large", "extra large"]),
+                      "Restart Jarvis to apply (/quit, then start it again).")
 
             def conf(p):
                 f = tk.Frame(p, bg=T.SURFACE)
@@ -369,6 +372,7 @@ class SettingsWindow:
         c.show_details = self.details.get()
         c.persona_model = self.p_model.get()
         c.chat_model = self.p_chat.get()
+        c.ui_text_size = self.text_size.get() if self.text_size.get() in ("normal", "large", "extra large") else "large"
         c.chat_model_below_bar = self.p_chat_any.get()
         c.hud_enabled, c.hud_corner = self.hud_on.get(), self.hud_corner.get()
         c.hud_opacity, c.hud_click_through = round(self.hud_alpha.get(), 2), self.hud_ct.get()

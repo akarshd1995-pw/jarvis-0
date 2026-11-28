@@ -42,8 +42,11 @@ def texts(widget) -> str:
     """All label/text on screen under a widget, for checking what you'd see."""
     out = []
     try:
-        if widget.winfo_class() == "Text":          # replies are in a selectable Text box, not a label
+        cls = widget.winfo_class()
+        if cls == "Text":                           # a selectable Text box
             out.append(widget.get("1.0", "end"))
+        elif cls == "Canvas":                       # chat bubbles and chips are drawn on canvases
+            out += [str(widget.itemcget(i, "text")) for i in widget.find_all() if widget.type(i) == "text"]
         else:
             out.append(str(widget.cget("text")))
     except Exception:
@@ -224,3 +227,22 @@ def test_command_bar_minimizes_to_an_orb_and_back(bar):
     assert FAKE or (moved and moved[-1][0] == "mini" and bar.minimized)
     bar.post("toggle")                                # your hotkey also brings it back
     assert pump(bar.root, lambda: not bar.minimized and bar.root.state() == "normal", timeout=3)
+
+
+def test_command_bar_keeps_the_conversation(bar):
+    """Phase UI refresh: your messages and Jarvis's replies stay as bubbles; New chat clears them."""
+    bar.set_persona("Friday", "boss")
+    bar.show()
+    for text in ("open notepad", "find invoice"):
+        if FAKE:                                    # the stand-in's text box can't hold typed text
+            bar._add("you", text)
+            bar._finish({"open notepad": "Opening Notepad.", "find invoice": "Found 2 files."}[text])
+            continue
+        bar.entry.insert(0, text)
+        bar._submit()
+        assert pump(bar.root, lambda: not bar.busy)
+    assert [m["who"] for m in bar.msgs][-4:] == ["you", "jarvis", "you", "jarvis"]
+    assert pump(bar.root, lambda: "Opening Notepad." in texts(bar.body) and "Found 2 files." in texts(bar.body))
+    bar.new_chat()
+    assert bar.msgs == []
+    assert pump(bar.root, lambda: "boss" in texts(bar.body))          # the welcome greets you by name

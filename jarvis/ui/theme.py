@@ -27,6 +27,21 @@ RED = "#f87171"
 
 STATE = {"idle": ACCENT, "thinking": VIOLET, "success": GREEN, "error": AMBER, "alert": RED}
 
+# Chat text size (Settings -> General): the command bar and toasts scale with it.
+SIZES = {"normal": 1.0, "large": 1.15, "extra large": 1.3}
+SCALE = SIZES["large"]
+
+
+def set_text_size(name: str) -> None:
+    global SCALE
+    SCALE = SIZES.get(str(name).lower(), SIZES["large"])
+
+
+def S(size: float) -> int:
+    """A font size in the chat bar, scaled by the text-size setting."""
+    return max(7, round(size * SCALE))
+
+
 _fonts: dict[str, str] = {}
 
 

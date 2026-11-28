@@ -911,6 +911,8 @@ class Jarvis:
         m = mood.detect(text)
         if m is not None and m.kind != "crisis" and self.brain.knows("mood"):
             m = None                                   # the trained model decides; only crisis words stay fixed
+        if m is None and mood.just_greeting(text, self.config.persona_name):
+            return None                                # backup until improve.bat: "hi good evening" is no mood
         m = m or mood.from_program(prog, text)
         if m is None:
             return None

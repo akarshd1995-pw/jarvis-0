@@ -391,3 +391,15 @@ def test_grade_runs_without_torch(tmp_path):
     res, samples = grade(tmp_path, tmp_path / "chat" / "test.jsonl", n=20)
     assert set(res) >= {"handoff", "reply_rate", "name", "on_topic", "ready"} and res["ready"] is False
     assert res["graded"] == 20 + 60 and samples
+
+
+def test_greeting_is_never_read_as_a_bad_day(tmp_path):
+    """The intent model once answered "hi good evening" with mood(low): greetings must not reach the mood reply."""
+    from jarvis.dsl.grammar import parse
+    j = _jarvis(tmp_path)
+    low = parse("mood(kind=low, music=no)")
+    assert j._mood("hi good evening", low) is None
+    assert j._mood("Hey Jarvis, how are you?", low) is None
+    assert j._mood("hey, rough day", low) is not None                # a real feeling still gets the kind reply
+    from datagen import lexicon as LX
+    assert "hi good evening" in LX.UNKNOWN_TEMPLATES                  # and improve.bat teaches the model itself

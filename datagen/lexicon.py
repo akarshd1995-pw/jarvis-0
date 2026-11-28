@@ -189,6 +189,12 @@ UNKNOWN_TEMPLATES = [  # chit-chat, questions, unclear or incomplete requests ->
     "remind me", "open", "copy", "do the thing", "play", "search", "play something",
     "what can you do", "can you delete files", "are you able to move files", "do you know {topic}",
     "help", "what are your features", "tum kya kya kar sakte ho", "test", "testing 123", "lol", "bruh",
+    # greetings (the mood model once read "hi good evening" as a bad day): chit-chat, nothing to do
+    "hi", "hey", "hey there", "hi there", "hiya", "yo", "namaste", "hello ji", "hi jarvis", "hey jarvis",
+    "hello jarvis", "good evening", "good afternoon", "hi good evening", "hello good evening", "hey good evening",
+    "good evening jarvis", "good afternoon jarvis", "hi good afternoon", "evening jarvis", "hi how are you",
+    "good evening, how are you", "hey jarvis how's it going", "hello again", "hi again", "namaste jarvis",
+    "thanks, bye", "ok thanks", "thank you jarvis", "bye jarvis", "see you later", "good night jarvis",
 ]
 # Clear actions Jarvis cannot do yet -> unsupported(request="...") (also inside multi-step commands)
 UNSUPPORTED_TEMPLATES = [

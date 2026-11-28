@@ -152,6 +152,18 @@ def crisis_reply(m: Mood, p) -> str:
             "or reach out to a friend or family member you trust. If you're in immediate danger, call 112.")
 
 
+_GREETING_WORD = (r"hi+|hello+|hey+|hiya|yo|namaste|hola|sup|ji|there|sir|buddy|yaar|bhai|again|"
+                  r"good|morning|afternoon|evening|night|thanks|thank|you|thx|bye|see|ya|later|"
+                  r"how|are|r|u|how'?s|it|going|doing|kaise|ho|kya|haal|hai|aap")
+
+
+def just_greeting(text: str, name: str = "jarvis") -> bool:
+    """'hi good evening', 'hey jarvis, how are you', 'thanks, bye': only greeting words, so not a feeling."""
+    words = re.findall(r"[a-z']+", text.lower())
+    names = {w for w in re.findall(r"[a-z]+", (name or "").lower())} | {"jarvis"}
+    return bool(words) and all(re.fullmatch(_GREETING_WORD, w) or w in names for w in words)
+
+
 def from_program(prog, text: str) -> Mood | None:
     """The intent model's reading: a single mood(kind=..., music=...) call."""
     if prog is None or len(prog.calls) != 1 or prog.calls[0].action != "mood":

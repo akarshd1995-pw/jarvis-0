@@ -14,7 +14,7 @@ import re
 
 from .media_text import strip_song
 
-from ..dsl.grammar import DSLError, Ident, Program, parse
+from ..dsl.grammar import Call, DSLError, Ident, Program, parse
 from .rule_parser import rule_parse
 
 log = logging.getLogger(__name__)
@@ -97,6 +97,39 @@ def slot_faithful(prog: Program, text: str) -> bool:
         if not got or " " + " ".join(got) + " " not in joined:
             return False          # not a whole-word span of the input (cut mid-word or invented)
     return True
+
+
+_CLAUSE_END = {"and", "then", "aur", "phir", "also", "plus"}
+
+
+def extend_cut_slots(prog: Program, text: str) -> Program | None:
+    """The model read the request right but stopped copying a name mid-word ("lively" -> "live").
+    Finish the name from what you typed: from where its copy starts to the end of that clause.
+    Returns a repaired copy, or None if a slot can't be found in the text."""
+    said = _words(text)
+    out = []
+    for call in prog.calls:
+        key = _TEXT_SLOTS.get(call.action)
+        if not key or key not in call.args or slot_faithful(Program([call]), text):
+            out.append(call)
+            continue
+        got = _words(str(call.args[key]))
+        start = None
+        for i in range(len(said)):
+            window = said[i:i + len(got)]
+            if len(window) == len(got) and window[:-1] == got[:-1] and window[-1].startswith(got[-1]):
+                start = i
+                break
+        if start is None:
+            return None
+        end = start + len(got)
+        while end < len(said) and said[end] not in _CLAUSE_END:
+            end += 1
+        words = [w for w in said[start:end] if w not in ("on", "youtube", "spotify", "please", "pls")] or said[start:end]
+        new = Call(call.action, {**call.args, key: " ".join(words)})
+        out.append(new)
+    fixed = Program(out)
+    return fixed if slot_faithful(fixed, text) else None
 
 
 def repair_slots(prog: Program, text: str) -> Program | None:
@@ -287,6 +320,11 @@ class Brain:
                 if not gave_up:
                     if not slot_faithful(prog, text):
                         ruled = rule_parse(text)
+                        if ruled is not None and slot_faithful(ruled, text) and len(ruled.calls) >= len(prog.calls):
+                            return self._post(ruled, text), "rules (model cut the name short)"
+                        finished = extend_cut_slots(prog, text)        # keep the model's reading, finish the name
+                        if finished is not None:
+                            return self._post(finished, text), f"model {conf:.0%} + name finished"
                         if ruled is not None and slot_faithful(ruled, text):
                             return self._post(ruled, text), "rules (model cut the name short)"
                     fixed = repair_slots(prog, text)

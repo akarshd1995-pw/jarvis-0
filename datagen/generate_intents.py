@@ -828,7 +828,11 @@ BRIGHT_STEP = {"up": ["increase brightness", "brightness up", "make the screen b
                "down": ["decrease brightness", "dim the screen", "brightness down", "make the screen darker",
                         "brightness kam karo", "screen dim karo", "turn the brightness down"]}
 VOLUME_SET = ["set volume to {n}", "volume {n} percent", "put the volume at {n}", "volume to {n}", "volume {n} kar do",
-              "awaaz {n} percent karo", "set the volume at {n}%"]
+              "awaaz {n} percent karo", "set the volume at {n}%",
+              # "increase volume TO 50" is a level, not just "a bit louder" (once read as volume_up)
+              "increase volume to {n}", "raise the volume to {n}", "turn the volume up to {n}", "lower the volume to {n}",
+              "turn the volume down to {n}", "decrease volume to {n}", "bring the volume to {n}", "make the volume {n}",
+              "volume badha ke {n} kar do", "volume kam karke {n} karo"]
 RADIO_KIND = {"wifi": ["wifi", "wi-fi", "WiFi", "the wifi", "wireless"], "bluetooth": ["bluetooth", "BT", "the bluetooth"]}
 RADIO_PHRASES = {"on": ["turn on {k}", "enable {k}", "switch on {k}", "{k} on", "{k} on karo", "{k} chalu karo"],
                  "off": ["turn off {k}", "disable {k}", "switch off {k}", "{k} off", "{k} off karo", "{k} band karo"]}

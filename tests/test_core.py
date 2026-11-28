@@ -3395,3 +3395,36 @@ def test_care_handles_read_only_and_links(tmp_path):
     except (OSError, NotImplementedError):
         return
     assert scan_sizes(tmp_path / "home").sizes[tmp_path / "home"] == 10_000     # counted once, not twice
+
+
+def test_play_and_set_volume_in_one_sentence():
+    """'play some lively music and increase volume to 50' once became one song named after the whole sentence:
+    the model cut "lively" to "live", and the rules didn't split on "and"."""
+    from jarvis.dsl.grammar import parse
+    from jarvis.nlu.brain import Brain, extend_cut_slots
+    from jarvis.nlu.rule_parser import rule_parse
+    t = "play some lively music and increase volume to 50"
+    assert str(rule_parse(t)) == 'play_media(query="some lively music", site=youtube) ; set_volume(level=50)'
+    assert str(rule_parse("play romeo and juliet")) == 'play_media(query="romeo and juliet", site=youtube)'
+    assert str(rule_parse("turn the volume down to 20")) == "set_volume(level=20)"
+    assert str(rule_parse("play lofi aur volume badha ke 60 kar do")).endswith("set_volume(level=60)")
+    cut = parse('play_media(query="live", site=youtube) ; system(action=volume_up)')
+    assert str(extend_cut_slots(cut, t)) == 'play_media(query="lively music", site=youtube) ; system(action=volume_up)'
+    assert extend_cut_slots(parse('play_media(query="xyz", site=youtube)'), "play something") is None
+
+    class FakeModel:                                  # what the trained model actually said for this sentence
+        knows = None
+
+        def parse(self, text):
+            return parse('play_media(query="live", site=youtube) ; system(action=volume_up)'), 0.74
+    b = Brain()
+    b.model = FakeModel()
+    prog, how = b.resolve(t)
+    assert len(prog.calls) == 2 and "lively" in str(prog) and "live\"" not in str(prog)   # never one huge song name
+
+    class FakeModel2(FakeModel):                      # rules can't split it: keep the model's reading, finish the name
+        def parse(self, text):
+            return parse('search_web(query="rea", site=google) ; open_app(name=notepad)'), 0.8
+    b.model = FakeModel2()
+    prog, how = b.resolve("search react hooks and open notepad please")
+    assert 'query="react hooks' in str(prog) and "open_app" in str(prog)

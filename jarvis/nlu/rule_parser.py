@@ -580,6 +580,10 @@ RULES: list[tuple[re.Pattern, callable]] = CARE_RULES + WELL_RULES + VOCAB_RULES
      lambda m, t: "brightness(action=down)"),
     (re.compile(r"^(?:set )?(?:the )?volume (?:to |at )?(\d{1,3})(?: ?%| percent)?$", re.I),
      lambda m, t: f"set_volume(level={int(m.group(1))})"),
+    (re.compile(r"^(?:increase|raise|turn up|bump up|decrease|lower|reduce|turn down|turn|change|put|bring|make|get) "
+                r"(?:the )?(?:volume|sound)(?: up| down)? (?:to|at) (\d{1,3})(?: ?%| percent)?$"
+                r"|^volume (?:badha|kam|ghata)(?:o|a)?(?: ke| kar ke)? (\d{1,3})(?: kar do| karo)?$", re.I),
+     lambda m, t: f"set_volume(level={int(m.group(1) or m.group(2))})"),
     (re.compile(r"^(?:turn|switch) (on|off) (?:the )?(wi-?fi|bluetooth)$", re.I),
      lambda m, t: f"radio(kind={m.group(2).lower().replace('-', '')}, state={m.group(1).lower()})"),
     (re.compile(r"^(enable|disable) (?:the )?(wi-?fi|bluetooth)$", re.I),
@@ -705,8 +709,46 @@ def _memory(rest: str, text: str) -> str:
 _WHOLE_SENTENCE = next(i for i, (p, _) in enumerate(RULES) if p.pattern.startswith('^(?:google|search(?: google)? for)')) + 1
 
 
+_SPLIT = re.compile(r"\s+(?:and then|then|and|aur phir|aur)\s+(?=(?:open|launch|start|remind|move|copy|delete|remove|"
+                    r"list|show|lock|mute|play|search|snap|maximi[sz]e|minimi[sz]e|close|take|turn|set|shut|restart|"
+                    r"skip|pause|next|stop|enable|disable|increase|decrease|raise|lower|reduce|change|volume)\b)", re.I)
+
+
+def _one(piece: str) -> str | None:
+    piece = piece.strip()
+    for pattern, build in RULES:
+        m = pattern.search(piece)
+        if m:
+            built = build(m, piece)
+            if built is not None:
+                return built
+    return None
+
+
+def _play_then_more(text: str) -> Program | None:
+    """'play X and increase volume to 50': split only when what follows "and" is a complete command of its own,
+    so song titles with "and" in them ("romeo and juliet") stay whole."""
+    pieces = _SPLIT.split(text)
+    if len(pieces) < 2:
+        return None
+    rest = [_one(p) for p in pieces[1:]]
+    if any(r is None or r.startswith(("play_media", "search_web", "unknown")) for r in rest):
+        return None
+    first = _one(pieces[0])
+    if first is None:
+        return None
+    try:
+        return parse(" ; ".join([first] + rest))
+    except DSLError:
+        return None
+
+
 def rule_parse(text: str) -> Program | None:
     text = text.strip().rstrip(".!")
+    if re.match(r"^(?:play|put on|watch|stream)\b", text, re.I):
+        split = _play_then_more(text)
+        if split is not None:
+            return split
     for pattern, build in RULES[:_WHOLE_SENTENCE]:  # whole-sentence play/search rules ("open youtube and play X") go first
         m = pattern.search(text)
         if m:

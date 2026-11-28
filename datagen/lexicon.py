@@ -195,6 +195,9 @@ UNKNOWN_TEMPLATES = [  # chit-chat, questions, unclear or incomplete requests ->
     "good evening jarvis", "good afternoon jarvis", "hi good afternoon", "evening jarvis", "hi how are you",
     "good evening, how are you", "hey jarvis how's it going", "hello again", "hi again", "namaste jarvis",
     "thanks, bye", "ok thanks", "thank you jarvis", "bye jarvis", "see you later", "good night jarvis",
+    # follow-ups in a chat (once read as "open result N"): the chat model answers them
+    "another one", "one more", "ek aur", "aur ek", "another please", "one more please", "more jokes", "again",
+    "another joke", "tell me another", "ek aur sunao", "do it again",
 ]
 # Clear actions Jarvis cannot do yet -> unsupported(request="...") (also inside multi-step commands)
 UNSUPPORTED_TEMPLATES = [

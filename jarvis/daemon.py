@@ -1068,6 +1068,18 @@ class Jarvis:
         self._chat_at = now
         return out[1]
 
+    def _chat_follow_up(self, text: str, prog) -> bool:
+        """A short reply right after small talk that the command model read as "open result N" while no results
+        are on screen ("another one", "ek aur" after a joke): it belongs to the conversation."""
+        if prog is None or not self.chat_history or time.time() - self._chat_at > 180 or len(text.split()) > 4:
+            return False
+        if len(prog.calls) != 1 or prog.calls[0].action != "open_result":
+            return False
+        try:
+            return not self.screen.fresh_results()
+        except Exception:
+            return True
+
     def _take_web_offer(self, text: str) -> str | None:
         """After "I don't know that offline. Shall I search the web?", a yes runs the search."""
         offer, self._web_offer = self._web_offer, None
@@ -1092,6 +1104,8 @@ class Jarvis:
         with PERF.stage("understand"):
             prog, source = self.brain.resolve(text)
         self._source = source
+        if self._chat_follow_up(text, prog):
+            prog, source = None, "chat"                     # "another one" after a joke: keep chatting
         # Feelings win only when the sentence isn't a real command ("i'm tired of these pdfs, delete them" stays a delete);
         # crisis words always win.
         is_command = prog is not None and any(c.action not in ("unknown", "unsupported", "play_media", "search_web", "mood")

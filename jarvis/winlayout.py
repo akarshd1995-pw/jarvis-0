@@ -150,14 +150,16 @@ def foreground() -> Win | None:
 def minimize(hwnd: int) -> None:
     if IS_WINDOWS:
         import ctypes
-        ctypes.windll.user32.ShowWindow(hwnd, 6)                            # SW_MINIMIZE
+        from ctypes import wintypes
+        ctypes.windll.user32.ShowWindow(wintypes.HWND(int(hwnd)), 6)       # SW_MINIMIZE (typed: 64-bit safe)
 
 
 def close(hwnd: int) -> None:
     """Ask the app to close this window, as clicking X does (it can still ask to save your work)."""
     if IS_WINDOWS:
         import ctypes
-        ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)             # WM_CLOSE
+        from ctypes import wintypes
+        ctypes.windll.user32.PostMessageW(wintypes.HWND(int(hwnd)), 0x0010, 0, 0)   # WM_CLOSE
 
 
 def launch(exe_or_target: str) -> None:

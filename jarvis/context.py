@@ -75,7 +75,7 @@ def explorer_state(hwnd: int | None) -> Explorer | None:
     try:
         import ctypes
         buf = ctypes.create_unicode_buffer(512)
-        ctypes.windll.user32.GetWindowTextW(int(hwnd), buf, 512)
+        ctypes.windll.user32.GetWindowTextW(ctypes.c_void_p(int(hwnd)), buf, 512)
         title = buf.value.replace("'", "''")
     except Exception:
         title = ""
@@ -103,7 +103,7 @@ def desktop_if_foreground(hwnd: int | None) -> str | None:
     try:
         import ctypes
         buf = ctypes.create_unicode_buffer(64)
-        ctypes.windll.user32.GetClassNameW(int(hwnd), buf, 64)
+        ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(int(hwnd)), buf, 64)
         if buf.value in ("Progman", "WorkerW"):
             from .config import known_folder
             return str(known_folder("Desktop") or Path.home() / "Desktop")
@@ -119,10 +119,23 @@ def clipboard() -> tuple[list[str], str]:
     import ctypes
     from ctypes import wintypes
     u32, k32, sh = ctypes.windll.user32, ctypes.windll.kernel32, ctypes.windll.shell32
+    # Every handle typed: on 64-bit Windows an untyped handle above 2**31 fails with
+    # "argument 1: OverflowError: int too long to convert" (it broke "open this" when text was copied).
+    u32.OpenClipboard.argtypes = [wintypes.HWND]
+    u32.GetClipboardData.argtypes = [wintypes.UINT]
     u32.GetClipboardData.restype = wintypes.HANDLE
     k32.GlobalLock.restype = ctypes.c_void_p
     k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
     sh.DragQueryFileW.argtypes = [wintypes.HANDLE, wintypes.UINT, ctypes.c_wchar_p, wintypes.UINT]
+    try:
+        return _read_clipboard(u32, k32, sh, ctypes)
+    except (OSError, ValueError, OverflowError, ctypes.ArgumentError) as e:
+        log.info("couldn't read the clipboard: %s", e)
+        return [], ""
+
+
+def _read_clipboard(u32, k32, sh, ctypes) -> tuple[list[str], str]:
     files, text = [], ""
     for _ in range(5):
         if u32.OpenClipboard(None):

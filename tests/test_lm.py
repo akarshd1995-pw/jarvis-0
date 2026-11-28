@@ -403,3 +403,28 @@ def test_greeting_is_never_read_as_a_bad_day(tmp_path):
     assert j._mood("hey, rough day", low) is not None                # a real feeling still gets the kind reply
     from datagen import lexicon as LX
     assert "hi good evening" in LX.UNKNOWN_TEMPLATES                  # and improve.bat teaches the model itself
+
+
+def test_another_one_after_a_joke_stays_in_the_chat(tmp_path, monkeypatch):
+    """The command model read "another one" as open_result(n=1); with no results shown it belongs to the chat."""
+    from jarvis.dsl.grammar import parse
+    j = _jarvis(tmp_path)
+    j.chat = _StubChat([("say", "Why was the laptop cold? It left its Windows open."),
+                        ("say", "Why do programmers prefer dark mode? Light attracts bugs.")])
+    j.handle("tell me a joke")
+    monkeypatch.setattr(j.brain, "resolve", lambda text: (parse("open_result(n=1)"), "model"))
+    assert "dark mode" in j.handle("another one")
+    monkeypatch.setattr(j.screen, "fresh_results", lambda: [{"title": "a.pdf", "path": str(tmp_path / "a.pdf")}])
+    assert j._chat_follow_up("another one", parse("open_result(n=1)")) is False   # real results: it's a command
+    j._chat_at -= 600
+    monkeypatch.setattr(j.screen, "fresh_results", lambda: [])
+    assert j._chat_follow_up("another one", parse("open_result(n=1)")) is False   # chat long over
+
+
+def test_clipboard_reader_never_breaks_a_command(monkeypatch):
+    import jarvis.context as C
+    if not C.IS_WINDOWS:
+        assert C.clipboard() == ([], "")
+        return
+    monkeypatch.setattr(C, "_read_clipboard", lambda *a: (_ for _ in ()).throw(OverflowError("int too long to convert")))
+    assert C.clipboard() == ([], "")

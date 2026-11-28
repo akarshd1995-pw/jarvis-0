@@ -1042,7 +1042,7 @@ class Jarvis:
 
     def _load_chat_model(self):
         from .nlg.chat import ChatModel
-        return ChatModel.load(PROJECT_ROOT / "checkpoints")
+        return ChatModel.load(PROJECT_ROOT / "checkpoints", require_ready=not self.config.chat_model_below_bar)
 
     def _chat(self, text: str) -> str | None:
         """Jarvis-LM's reply to small talk, or None (not trained, below the bar, a command, nothing acceptable)."""

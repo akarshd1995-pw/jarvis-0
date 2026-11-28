@@ -179,6 +179,7 @@ class SettingsWindow:
         self.p_tone = tk.StringVar(value=c.persona_tone)
         self.p_model = tk.BooleanVar(value=c.persona_model)
         self.p_chat = tk.BooleanVar(value=c.chat_model)
+        self.p_chat_any = tk.BooleanVar(value=c.chat_model_below_bar)
         self.hud_on = tk.BooleanVar(value=c.hud_enabled)
         self.hud_corner = tk.StringVar(value=c.hud_corner)
         self.hud_alpha = tk.DoubleVar(value=c.hud_opacity)
@@ -257,6 +258,8 @@ class SettingsWindow:
             self._row(pg, "Use my trained reply model", tog(self.p_model),
                       "Fact-checked; falls back to templates when it's unsure.")
             self._row(pg, "Chat with Jarvis-LM", tog(self.p_chat), lm_status())
+            self._row(pg, "...even if it missed the quality bar", tog(self.p_chat_any),
+                      "For trying it out. Replies are still filtered; restart Jarvis after changing this.")
         elif name == "HUD & alerts":
             self._title(pg, "HUD & alerts", "The overlay with the orb and gauges, and what it warns you about.")
             self._row(pg, "Show the HUD", tog(self.hud_on), "Toggle any time with Ctrl+Alt+H")
@@ -366,6 +369,7 @@ class SettingsWindow:
         c.show_details = self.details.get()
         c.persona_model = self.p_model.get()
         c.chat_model = self.p_chat.get()
+        c.chat_model_below_bar = self.p_chat_any.get()
         c.hud_enabled, c.hud_corner = self.hud_on.get(), self.hud_corner.get()
         c.hud_opacity, c.hud_click_through = round(self.hud_alpha.get(), 2), self.hud_ct.get()
         try:

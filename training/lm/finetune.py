@@ -19,7 +19,6 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import torch
 
 from jarvis.actions.training import wait_if_paused
@@ -28,7 +27,7 @@ from training.lm.data import State, TokenShards, lr_at, sft_batch
 from training.lm.model import export_npz, load_checkpoint, save_checkpoint
 from training.tokenizer import BPETokenizer
 
-BAR = {"handoff": 0.85, "reply_rate": 0.85, "name": 0.8}
+from training.lm.grade import BAR, grade
 
 
 def log(msg: str) -> None:
@@ -46,40 +45,6 @@ def load_dialogs(path: Path, tok, max_len: int, limit: int | None = None):
             if limit and len(rows) >= limit:
                 break
     return rows
-
-
-def grade(folder: Path, test_file: Path, n: int = 300, seed: int = 7) -> dict:
-    """Score the exported model through the runtime Jarvis actually uses."""
-    from jarvis.nlg.chat import ChatModel
-    model = ChatModel.load(folder, require_ready=False)
-    model.rng = np.random.default_rng(seed)
-    rows = [json.loads(line) for line in open(test_file, encoding="utf-8")]
-    random.Random(seed).shuffle(rows)
-    hand_ok = hand_n = said = chat_n = name_ok = name_n = 0
-    samples = []
-    for ex in rows[:n]:
-        name, address, tone, part = ex["head"].split("|")
-        hour = {"morning": 9, "afternoon": 14, "evening": 19, "night": 23}[part]
-        turns = [tuple(t) for t in ex["turns"]]
-        hist, user = turns[:-2], turns[-2][1]                   # the last exchange is the one being graded
-        out = model.reply(user, hist, name=name, address=address, tone=tone, hour=hour)
-        kind = out[0] if out else "none"
-        want = ex["kind"]
-        hand_n += 1
-        hand_ok += (kind == want) or (want == "chat" and kind in ("say", "none"))
-        if want == "chat":
-            chat_n += 1
-            said += kind == "say"
-            if ex.get("tag") == "name":
-                name_n += 1
-                name_ok += kind == "say" and name.lower() in out[1].lower()
-        if len(samples) < 15:
-            samples.append(f"[{name}/{tone}] U: {user}\n    J: {out[1] if out and out[0] == 'say' else kind}")
-    res = {"handoff": round(hand_ok / max(1, hand_n), 3), "reply_rate": round(said / max(1, chat_n), 3),
-           "name": round(name_ok / max(1, name_n), 3) if name_n else 1.0, "graded": hand_n,
-           "ms_per_reply": model.stats["ms"]}
-    res["ready"] = all(res[k] >= v for k, v in BAR.items())
-    return res, samples
 
 
 def main(argv=None) -> int:
@@ -162,6 +127,7 @@ def main(argv=None) -> int:
         print(s)
     log(f"handoff {res['handoff']:.0%} (bar {BAR['handoff']:.0%})  replies {res['reply_rate']:.0%} "
         f"(bar {BAR['reply_rate']:.0%})  name {res['name']:.0%} (bar {BAR['name']:.0%})  "
+        f"on topic {res['on_topic']:.0%} (bar {BAR['on_topic']:.0%})  "
         f"{res['ms_per_reply']:.0f} ms/reply")
     print(f"best score = {res['handoff']:.3f}", flush=True)             # read by "training status" and the HUD
     log("READY: Jarvis will use it for small talk." if res["ready"] else

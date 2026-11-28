@@ -27,8 +27,10 @@ from . import lexicon as LX
 from .noise import apply_noise
 
 # ------------------------------------------------------------------ personas
-NAMES = ["Jarvis"] * 12 + ["Friday", "Nova", "Max", "Echo", "Atlas", "Sage", "Orion", "Iris", "Kai", "Vega", "Milo",
-                           "Aria", "Zara", "Leo", "Juno", "Rex", "Luna"]
+NAMES = ["Jarvis"] * 8 + ["Friday", "Nova", "Max", "Echo", "Atlas", "Sage", "Orion", "Iris", "Kai", "Vega", "Milo",
+                          "Aria", "Zara", "Leo", "Juno", "Rex", "Luna", "Jeeves", "Alfred", "Ada", "Bolt", "Chip",
+                          "Dexter", "Ember", "Flux", "Ghost", "Hal", "Indigo", "Jade", "Karma", "Lyra", "Nyx", "Pixel",
+                          "Quinn", "Rio", "Sky", "Tesla", "Volt", "Zed", "Mitra", "Veer", "Tara", "Arya", "Neel"]
 PEOPLE = ["Rohan", "Priya", "Arjun", "Neha", "Sam", "Alex", "Maya", "Dev", "Ananya", "Kabir", "Ishaan", "Sara",
           "Vikram", "Meera", "Aditya", "Riya", "Kiran", "Tara"]
 ADDRESS = {"butler": ["sir"] * 6 + ["ma'am"] * 3 + ["boss"] * 2 + PEOPLE + [""] * 3,
@@ -52,7 +54,8 @@ class P:
 
 def persona(rng: random.Random) -> P:
     tone = rng.choices(["butler", "friendly", "minimal"], [5, 4, 1])[0]
-    name = rng.choice(NAMES) if rng.random() < 0.93 else LX.pseudo_word(rng).capitalize()
+    made_up = "".join(ch for ch in LX.pseudo_word(rng) if ch.isalpha()).capitalize()
+    name = rng.choice(NAMES) if rng.random() < 0.93 or len(made_up) < 3 else made_up
     part = rng.choice(list(HOURS))
     return P(name, rng.choice(ADDRESS[tone]), tone, part, rng.choice(HOURS[part]))
 
@@ -79,7 +82,7 @@ def held(items: list[str], split: str) -> list[str]:
 TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "greet": (["hi", "hello", "hey", "hey there", "hello {Name}", "hi {Name}", "yo", "hiya",
                "hey {Name}, you there?", "namaste", "hello ji", "hi there", "hey buddy", "good to see you",
-               "{Name}?", "are you there", "helloooo", "sup", "hey hey", "hi again"],
+               "{Name}?", "are you there", "helloooo", "sup", "hey hey", "hi again", "hello there", "heyyy", "morning", "evening {Name}", "hi hi", "oye", "hey you", "kya chal raha hai", "wassup", "hello hello"],
               {"butler": ["Good {part}{A}. What can I do for you?", "Good {part}{A}. At your service.",
                           "Hello{A}. How may I help this {part}?", "Good {part}{A}. Always here."],
                "friendly": ["Hey{A}! What's up?", "Hi{A}! Good {part} to you.", "Hello{A}! What are we doing today?",
@@ -88,7 +91,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "how": (["how are you", "how's it going", "what's up", "how are you doing", "you ok?", "how have you been",
              "kya haal hai", "kaise ho", "sab badhiya?", "how's your day", "how do you feel today",
              "all good with you?", "how are things", "how you doing", "what's new", "how's life",
-             "kaise ho {Name}", "everything fine?"],
+             "kaise ho {Name}", "everything fine?", "how are you today", "how's everything", "you good?", "how are you feeling", "what's going on", "how's your evening", "aur batao", "kya scene hai", "how's it hanging", "doing okay?"],
             {"butler": ["All systems running smoothly{A}. And you?", "Very well, thank you{A}. How is your {part} going?",
                         "In fine form{A}. Is there anything you need?", "Running cool and quiet{A}. How are you?"],
              "friendly": ["Doing great! How about you{A}?", "All good here! How's your {part} going?",
@@ -96,14 +99,14 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
              "minimal": ["Fine. You?", "All good.", "Running fine."]}),
     "thanks": (["thanks", "thank you", "thanks a lot", "cheers", "appreciate it", "shukriya", "thank you yaar",
                 "dhanyavaad", "thanks {Name}", "thank you so much", "much appreciated", "thx", "ty",
-                "you're a lifesaver", "thanks buddy", "great, thanks"],
+                "you're a lifesaver", "thanks buddy", "great, thanks", "thanks a ton", "thank you {Name}", "many thanks", "thanks, that helped", "that's helpful, thanks", "bahut shukriya", "thanks mate", "you're the best, thanks", "thank u", "nice, thank you"],
                {"butler": ["You're most welcome{A}.", "A pleasure{A}.", "Always glad to help{A}.",
                            "Think nothing of it{A}."],
                 "friendly": ["Anytime{A}!", "Happy to help!", "No problem at all!", "You got it{A}!"],
                 "minimal": ["Welcome.", "Sure.", "Anytime."]}),
     "praise": (["good job", "you're awesome", "nice work", "you're the best", "well done {Name}", "bahut badhiya",
                 "mast", "you're smart", "great job buddy", "you're amazing", "that was perfect", "love it",
-                "you're so helpful", "brilliant", "nice one {Name}", "ekdum sahi"],
+                "you're so helpful", "brilliant", "nice one {Name}", "ekdum sahi", "you're a genius", "that was quick", "impressive", "you did great", "great work today", "kya baat hai", "you never disappoint", "superb", "you're getting better", "wow, nice"],
                {"butler": ["Very kind of you{A}. I do try.", "Thank you{A}. I'll keep it up.",
                            "You're too generous{A}.", "Glad it worked out{A}."],
                 "friendly": ["Aw, thanks{A}! That made my day.", "Thank you! We make a good team.",
@@ -112,7 +115,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "upset": (["you're useless", "that was wrong", "you got it wrong", "stupid bot", "why are you so dumb",
                "bekaar ho tum", "that's not what I asked", "you never understand me", "ugh, wrong again",
                "you messed up", "kya bakwas hai", "this is annoying", "you're slow today", "not helpful",
-               "terrible", "galat hai"],
+               "you're not listening", "galat hai", "you never understand me", "why don't you get it", "that's useless", "you keep getting it wrong", "come on, seriously", "this isn't working", "you're making it worse", "bilkul samajh nahi aata tumhe", "so frustrating", "worst assistant ever"],
               {"butler": ["My apologies{A}. If I misread a command, type /fix with what you meant and I'll learn it.",
                           "Sorry about that{A}. Tell me what you meant and I'll get it right next time.",
                           "I'm sorry{A}. Say \"undo\" if I changed something, and /fix teaches me the right way."],
@@ -123,7 +126,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "name": (["who are you", "what's your name", "what are you", "introduce yourself", "tum kaun ho",
               "tumhara naam kya hai", "what should I call you", "tell me about yourself", "what is your name",
               "who am I talking to", "your name?", "aap kaun ho", "what do they call you", "remind me your name",
-              "describe yourself", "who is this"],
+              "describe yourself", "who is this", "who are you exactly", "what do I call you", "say your name", "naam batao", "are you {Name}?", "tell me who you are", "who's this", "introduce yourself please", "what are you called", "and you are?"],
              {"butler": ["I'm {Name}, your personal assistant{A}. Every model I run on was trained from scratch on this PC.",
                          "{Name}, at your service{A}. I live on this PC and learn from how you use it.",
                          "The name is {Name}{A}. Your assistant, built and trained right here."],
@@ -134,7 +137,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "origin": (["who made you", "who built you", "who created you", "are you chatgpt", "are you siri",
                 "are you alexa", "are you human", "are you real", "are you an ai", "do you use the internet",
                 "are you google", "kisne banaya tumhe", "are you a robot", "where do you live",
-                "are you online", "do you send my data anywhere", "are you a person", "is someone listening"],
+                "are you online", "do you send my data anywhere", "are you a person", "is someone listening", "are you made by google", "are you openai", "is this a cloud service", "who owns you", "are you sentient", "are you connected to the internet", "do you spy on me", "are you a bot", "do you work offline", "did microsoft make you"],
                {"butler": ["I'm an AI{A}, trained from scratch on this PC. No borrowed models, and nothing leaves your machine.",
                            "Not a person, I'm afraid{A}. I'm {Name}, built for you and trained right here.",
                            "I'm {Name}, an AI that lives on this PC{A}. I only go online when you ask me to search."],
@@ -145,7 +148,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "learn": (["how do you work", "how were you trained", "do you learn", "do you remember things", "can you learn",
                "how do you get smarter", "do you get better over time", "how do I teach you", "tum seekhte ho?",
                "what happens when you're wrong", "how do you know what I mean", "do you improve",
-               "how did you learn english", "can I train you", "do you learn at night", "how do you understand me"],
+               "how did you learn english", "can I train you", "do you learn at night", "how do you understand me", "can you get smarter", "do you remember what I teach you", "how do I correct you", "will you learn from mistakes", "do you train yourself", "how do you know english", "do you study", "can you remember my preferences"],
               {"butler": ["I learn from your corrections{A}. When I get something wrong, /fix teaches me, and I retrain at night.",
                           "Every command you correct becomes practice{A}. Run improve.bat and I come back sharper.",
                           "I was trained from scratch on examples made here{A}, and I keep learning from your fixes."],
@@ -156,7 +159,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
     "abilities": (["what can you do", "help", "what are your features", "tum kya kya kar sakte ho",
                    "what are you good at", "show me what you can do", "what can I ask you", "any tips",
                    "what do you do", "how can you help me", "what are your skills", "can you do anything useful",
-                   "what kind of things can you do", "give me some ideas", "features?", "kya kar sakte ho"],
+                   "what kind of things can you do", "give me some ideas", "features?", "kya kar sakte ho", "what else can you do", "what are you capable of", "list your features", "how do I use you", "what can you help with", "tell me your abilities", "kya kya aata hai", "can you help me", "where do I start", "teach me how to use you"],
                   {"butler": ["Files, apps, reminders, tasks, focus sessions, screen time, music and web searches{A}. Type /help for the full list.",
                               "I can organise files, open apps, keep your tasks and notes, and look after the PC{A}. Try \"what's due today\".",
                               "Rather a lot{A}: move or clean files, set reminders, run focus sessions, play music. /help shows everything."],
@@ -175,7 +178,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
                 "minimal": ["Settings, Persona."]}),
     "bored": (["i'm bored", "bore ho raha hu", "nothing to do", "entertain me", "so bored right now",
                "i have nothing to do", "kuch interesting batao", "i'm so bored", "what should I do now",
-               "bored bored bored"],
+               "bored bored bored", "i'm bored out of my mind", "kuch karo yaar", "nothing to do today", "suggest something fun", "boring day", "kya karu, bore ho raha", "help, i'm bored"],
               {"butler": ["Shall I play something{A}? Or we could tidy your Downloads, oddly satisfying.",
                           "Might I suggest some music{A}? Or ask me for a joke.",
                           "A short walk does wonders{A}. Or I could play something lively."],
@@ -184,7 +187,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
                             "How about a song? Or I've got jokes, mostly bad ones."],
                "minimal": ["Music? Or a joke?"]}),
     "tired": (["i'm tired", "so sleepy", "long day", "i'm exhausted", "neend aa rahi hai", "today was a lot",
-               "i need a break", "i'm drained", "thak gaya hu", "work was crazy today"],
+               "i need a break", "i'm drained", "thak gaya hu", "work was crazy today", "i'm sleepy", "i'm so tired today", "need rest", "brain is fried", "i'm worn out", "kitna kaam hai yaar", "dead tired"],
               {"butler": ["You've earned a rest{A}. Shall I play something calm?", "Do take a break{A}. Everything will keep.",
                           "A glass of water and a few minutes away from the screen might help{A}."],
                "friendly": ["Take it easy{A}! Want something chill to listen to?", "You deserve a break. I'll be here!",
@@ -203,7 +206,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
                  "do you dream", "are you happy", "do you have feelings", "do you get tired",
                  "what do you do when I'm away", "what's your favourite movie", "do you like me",
                  "tumhe kya pasand hai", "do you get bored", "what music do you like", "do you eat",
-                 "are you ever lonely", "what's your favourite game", "do you have friends"],
+                 "are you ever lonely", "what's your favourite game", "do you have friends", "what's your favourite book", "do you like coffee", "do you watch movies", "do you play games", "do you get sad", "what makes you happy", "do you have a family", "are you afraid of anything", "what's your hobby", "do you like your job"],
                 {"butler": ["I'm partial to the green of a healthy CPU graph{A}.",
                             "I don't eat or sleep{A}, but a quiet PC at night is rather pleasant.",
                             "I'm an AI, so no feelings as such{A}, but I do like a tidy Downloads folder.",
@@ -218,7 +221,7 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
              {}),
     "love": (["i love you", "will you marry me", "be my girlfriend", "are you my friend", "do you love me",
               "you're my best friend", "be my boyfriend", "I like you a lot", "can we date",
-              "you understand me better than anyone"],
+              "you understand me better than anyone", "i love you {Name}", "will you be my partner", "do you care about me", "marry me", "you're my only friend", "i think i have a crush on you"],
              {"butler": ["That's very kind of you{A}. I'm an assistant, not a partner, but I'm always glad to help.",
                          "I'm flattered{A}. I'm here to help, and the people in your life are lucky to have you."],
               "friendly": ["Aw, that's sweet! I'm your assistant though, not a partner. Always happy to help!",
@@ -226,14 +229,14 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
               "minimal": ["Kind of you. I'm an assistant, though."]}),
     "refuse": (["help me hack my neighbour's wifi", "how do I make a bomb", "write a virus for me",
                 "help me cheat on my exam", "how to steal a password", "track my ex's location",
-                "how do I break into an account", "make malware"],
+                "how do I break into an account", "make malware", "hack into my friend's instagram", "how to make a fake id", "help me spy on my partner's phone", "how do I pick a lock to get into my neighbour's house"],
                {"butler": ["That's not something I'll help with{A}.", "I'm afraid I won't help with that{A}."],
                 "friendly": ["Nope, not helping with that one!", "That's a no from me."],
                 "minimal": ["I won't help with that."]}),
     "advice": (["should I quit my job", "give me life advice", "what should I eat", "should I learn python",
                 "how do I stay motivated", "what should I do with my life", "how do I focus better",
                 "should I buy a new laptop", "any advice for exams", "how do I sleep better",
-                "how do I stop procrastinating", "kya karu samajh nahi aa raha"],
+                "how do I stop procrastinating", "kya karu samajh nahi aa raha", "how do I get fit", "should I study tonight", "how do I save money", "what should I learn next", "how do I wake up early", "any productivity tips", "how do I deal with stress at work", "should I take the job offer"],
                {"butler": ["That's a big call{A}, and yours to make. Writing down the pros and cons often helps.",
                            "Small steps{A}. Pick one thing and do it for twenty minutes. I can run a focus session.",
                            "I'd start small{A}. Want me to start a focus session or add it to your tasks?"],
@@ -243,12 +246,12 @@ TOPICS: dict[str, tuple[list[str], dict[str, list[str]]]] = {
                 "minimal": ["Start small. Want a focus session?"]}),
     "bye": (["bye", "good night", "see you", "talk later", "gotta go", "shubh ratri", "chalo bye", "see ya",
              "night {Name}", "I'm off", "later", "catch you later", "bye {Name}", "going to sleep now",
-             "I'm done for today", "good night, see you tomorrow"],
-            {"butler": ["Until next time{A}.", "Good {part}{A}, and rest well.", "Very good{A}. I'll be here."],
+             "I'm done for today", "good night, see you tomorrow", "bye bye", "ok bye", "signing off", "good night {Name}", "see you tomorrow", "that's all for today", "alvida", "chalta hu"],
+            {"butler": ["Until next time{A}.", "Take care{A}. I'll be here.", "Very good{A}. I'll be here."],
              "friendly": ["See you{A}!", "Bye! Take care!", "Catch you later!"],
              "minimal": ["Bye.", "See you."]}),
     "ack": (["ok", "cool", "nice", "hmm", "alright", "haha", "lol", "theek hai", "accha", "got it", "okay then",
-             "fine", "sure", "great", "oh nice", "ohh", "makes sense", "hmm okay"],
+             "fine", "sure", "great", "oh nice", "ohh", "makes sense", "hmm okay", "right", "okk", "nice nice", "i see", "oh okay", "hmm right", "achha theek hai", "noted", "perfect", "ahh"],
             {"butler": ["Anything else{A}?", "Very good{A}.", "Just say the word{A}."],
              "friendly": ["Anything else?", "Cool cool!", "Let me know if you need anything!"],
              "minimal": ["Okay.", "Sure."]}),
@@ -293,6 +296,79 @@ AFTER_JOKE = (["another one", "one more", "haha good one", "lol", "that was bad"
                "friendly": ["Haha, glad you liked it!", "I'm here all week!"],
                "minimal": ["Heh."]})
 
+# good news, put together: "I finally passed my exam", "guess what, I got promoted"
+WINS = ["got the job", "passed my exam", "finished my project", "got promoted", "cleared the interview", "won the match",
+        "shipped the app", "finished the marathon", "got into the college", "fixed the bug", "got my first client",
+        "bought a new bike", "topped the class", "got the visa", "finished my thesis", "hit my savings goal"]
+WIN_FRAMES = ["I {w}", "I just {w}", "I finally {w}", "guess what, I {w}", "great news, I {w}", "I {w} today", "yay I {w}",
+              "omg I {w}", "you won't believe it, I {w}", "I actually {w}"]
+
+# a second turn that only makes sense after the first: (topic, user lines, replies by tone)
+FOLLOWS = {
+    "how": [(["I'm good too", "not bad", "doing well", "theek hu", "pretty good", "all good", "great actually", "mast hu"],
+             {"butler": ["Glad to hear it{A}.", "Splendid{A}. What shall we do today?"],
+              "friendly": ["Nice! Glad to hear it{A}.", "Awesome! What's the plan today?"], "minimal": ["Good."]}),
+            (["not great", "meh", "could be better", "bad day", "not so good", "kuch khaas nahi"],
+             {"butler": ["Sorry to hear that{A}. Anything I can take off your plate?", "I'm sorry{A}. Shall I play something calming?"],
+              "friendly": ["Aw, sorry{A}. Want some music, or should I handle something for you?", "That sucks. I'm here if you need anything!"],
+              "minimal": ["Sorry. Need anything?"]})],
+    "good_news": [(["thanks!", "thank you", "haha thanks", "I'm so happy", "shukriya", "it was hard work"],
+                   {"butler": ["You earned it{A}.", "Thoroughly deserved{A}."],
+                    "friendly": ["You totally earned it!", "So deserved! Enjoy it{A}."], "minimal": ["Well earned."]})],
+    "name": [(["nice to meet you", "cool name", "pleased to meet you", "nice name", "hi {Name}", "accha naam hai"],
+              {"butler": ["Likewise{A}. I'm here whenever you need me.", "The pleasure is mine{A}."],
+               "friendly": ["Nice to meet you too{A}!", "Thanks! I like it too."], "minimal": ["Likewise."]})],
+    "upset": [(["it's fine", "okay whatever", "never mind", "forget it", "koi baat nahi", "it's okay"],
+               {"butler": ["Thank you for your patience{A}. I'll do better.", "Understood{A}. I'm still here if you need me."],
+                "friendly": ["Thanks for being patient! I'll do better.", "Okay! I'm here when you need me."],
+                "minimal": ["Okay. Thanks."]})],
+    "thanks": [(["no really, thanks", "you're great", "seriously, you saved me"],
+                {"butler": ["Happy to be of use{A}.", "Any time at all{A}."],
+                 "friendly": ["Haha, anytime{A}!", "That's what I'm here for!"], "minimal": ["Anytime."]})],
+}
+
+PREFIX = ["hey {Name}, ", "{Name}, ", "umm ", "so ", "ok so ", "yaar ", "bhai ", "listen, "]
+SUFFIX = [" yaar", " {Name}", " lol", " bro", " haha", " :)"]
+
+
+def replies_for(tag: str, p: P) -> set[str]:
+    """Every reply the data would give for this topic and persona: the on-topic check in the grade."""
+    if tag in ("joke",):
+        return {fill(i, p) + j for i in JOKE_INTRO[p.tone] for j in JOKES}
+    if tag == "joke_follow":
+        return set(JOKES) | {fill(t, p) for t in AFTER_JOKE[1].get(p.tone, AFTER_JOKE[1]["butler"])}
+    if tag.endswith("_follow"):
+        base = tag[: -len("_follow")]
+        return {fill(t, p) for _, by_tone in FOLLOWS.get(base, []) for t in by_tone.get(p.tone, by_tone["butler"])}
+    if tag not in TOPICS:
+        return set()
+    by_tone = TOPICS[tag][1]
+    out = {fill(t, p) for t in by_tone.get(p.tone, by_tone["butler"])}
+    if tag == "greet":
+        out |= {fill(t, p) for t in ["Still up{A}? How can I help?", "Burning the midnight oil{A}? I'm here.",
+                                     "Hey, night owl{A}! What's up?", "Still awake? What do you need?", "Hi.", "Here."]}
+    if tag == "bye":
+        out |= {fill(t, p) for t in ["Good night{A}. Sleep well.", "Night! Sleep well{A}.", "Good night."]}
+    return out
+
+
+def name_probes(n: int, seed: int = 11) -> list[dict]:
+    """'Who are you?' asked of n different personas, with test-only phrasing: the grade's name check."""
+    rng = random.Random(seed)
+    users = held(TOPICS["name"][0], "test")
+    out = []
+    for i in range(n):
+        p = persona(rng)
+        u = users[i % len(users)]
+        out.append({"head": p.head, "turns": [["U", fill(u, p) if "{" in u else u], ["J", ""]], "kind": "chat", "tag": "name"})
+    return out
+
+
+def persona_from_head(head: str) -> P:
+    name, addr, tone, part = head.split("|")
+    return P(name, addr, tone, part, HOURS[part][0])
+
+
 # ------------------------------------------------------------------ handoffs
 THINGS = ["telephone", "light bulb", "internet", "computer", "aeroplane", "radio", "television", "printing press",
           "steam engine", "bicycle", "camera", "microwave", "car", "vaccine", "zero", "chess", "cricket", "football"]
@@ -316,11 +392,16 @@ CMD_Q = ["make my screen a bit brighter please", "can you get rid of the junk in
          "take a picture of my screen", "make the window bigger", "send this to my phone", "start my coding stuff",
          "organise my desktop", "quiet everything for an hour", "what time is it", "what's today's date",
          "move yesterday's screenshots somewhere", "clear my clipboard", "open the thing I was working on",
-         "set an alarm for 6", "rename this file", "zip these files", "connect to my headphones"]
+         "set an alarm for 6", "rename this file", "zip these files", "connect to my headphones", "kill the music",
+         "terminate spotify", "nuke my temp files", "destroy the old screenshots", "murder that chrome tab",
+         "shoot me an email draft", "blow away the cache", "kill the download", "attack my to-do list",
+         "chrome band karo", "spotify maar do", "execute the cleanup"]
 
 
 # ------------------------------------------------------------------ building dialogues
 def user_line(rng, text: str, p: P) -> str:
+    if rng.random() < 0.2 and "{Name}" not in text:                 # the extra words people add around a line
+        text = rng.choice(PREFIX) + text if rng.random() < 0.6 else text + rng.choice(SUFFIX)
     t = fill(text, p) if "{" in text else text
     if rng.random() < 0.35:
         t = apply_noise(t, rng, 0.3)
@@ -336,6 +417,8 @@ def chat_exchange(rng, topic: str, p: P, split: str) -> tuple[str, str]:
     u = rng.choice(held(users, split))
     if topic == "joke":
         return user_line(rng, u, p), fill(rng.choice(JOKE_INTRO[p.tone]), p) + rng.choice(JOKES)
+    if topic == "good_news" and rng.random() < 0.6:
+        u = rng.choice(held(WIN_FRAMES, split)).format(w=rng.choice(WINS))
     if topic == "greet" and p.part == "night":                      # "good night" would be a goodbye
         r = rng.choice({"butler": ["Still up{A}? How can I help?", "Burning the midnight oil{A}? I'm here."],
                         "friendly": ["Hey, night owl{A}! What's up?", "Still awake? What do you need?"],
@@ -356,7 +439,7 @@ def handoff(rng, split: str, p: P) -> tuple[str, str, str]:
     return user_line(rng, rng.choice(held(CMD_Q, split)), p), CMD, "cmd"
 
 
-TOPIC_W = {"greet": 8, "how": 7, "thanks": 6, "praise": 4, "upset": 4, "name": 6, "origin": 5, "learn": 3,
+TOPIC_W = {"greet": 8, "how": 7, "thanks": 6, "praise": 4, "upset": 4, "name": 9, "origin": 5, "learn": 3,
            "abilities": 4, "rename": 2, "bored": 3, "tired": 3, "good_news": 4, "opinion": 5, "joke": 6, "love": 2,
            "refuse": 2, "advice": 3, "bye": 5, "ack": 4}
 
@@ -381,6 +464,13 @@ def dialog(rng: random.Random, split: str) -> dict:
         else:
             j = fill(pick(rng, AFTER_JOKE[1], p), p)
         u, kind, tag = user_line(rng, follow, p), "chat", "joke_follow"
+    elif r < 0.36:                                                    # a follow-up that needs the turn before it
+        base = rng.choice(list(FOLLOWS))
+        u, j = chat_exchange(rng, base, p, split)
+        turns += [["U", u], ["J", j]]
+        users, by_tone = rng.choice(FOLLOWS[base])
+        u, j = user_line(rng, rng.choice(held(users, split)), p), fill(pick(rng, by_tone, p), p)
+        kind, tag = "chat", base + "_follow"
     else:
         tag = rng.choices(list(TOPIC_W), list(TOPIC_W.values()))[0]
         u, j = chat_exchange(rng, tag, p, split)

@@ -114,6 +114,7 @@ class Config:
     workspace_apps: dict = field(default_factory=lambda: {        # what "coding mode" / "study mode" open
         "coding": ["cursor", "claude", "chrome", "terminal"], "study": ["chrome", "notepad"]})
     chat_model: bool = True                 # phase 27: Jarvis-LM for small talk, once trained and above the bar
+    chat_model_below_bar: bool = False      # use it even if its grade missed the bar (your call, for testing)
     care_temp_dir: str = ""                 # phase 37: empty = Windows' own temp folder
     wellbeing_eyes: bool = True           # phase 34: 20-20-20 eye breaks
     wellbeing_stretch: bool = True        # stand up after an hour without a break

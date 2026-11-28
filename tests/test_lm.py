@@ -360,3 +360,34 @@ def test_chat_model_can_be_switched_off(tmp_path):
     for tone in ("butler", "friendly", "minimal"):
         j.persona.tone = tone
         assert "search" in j.persona.say("chat_web").lower()
+
+
+def test_new_chat_data_follow_ups_and_on_topic_check(tmp_path):
+    from datagen import generate_chat as G
+    G.main(["--n", "3000", "--out", str(tmp_path)])
+    rows = [json.loads(line) for line in open(tmp_path / "train.jsonl", encoding="utf-8")]
+    follows = [r for r in rows if r["tag"].endswith("_follow") and r["tag"] != "joke_follow"]
+    assert len(follows) > 100 and all(len(r["turns"]) >= 4 for r in follows)       # always after the turn they need
+    for r in rows:
+        if r["kind"] == "chat":                                                    # the grade can recognise every reply
+            assert r["turns"][-1][1] in G.replies_for(r["tag"], G.persona_from_head(r["head"])), r
+    names = {r["head"].split("|")[0] for r in rows}
+    assert len(names) > 40 and all(n.isalpha() for n in names)
+    probes = G.name_probes(60)
+    assert len({p["head"].split("|")[0] for p in probes}) > 20
+    upset, after_joke = set(G.TOPICS["upset"][0]), set(G.AFTER_JOKE[0])
+    assert not upset & after_joke                                                  # one meaning per phrase
+
+
+def test_grade_runs_without_torch(tmp_path):
+    """The grade uses only the runtime, so it can re-check a model anywhere (and here, with tiny weights)."""
+    from datagen import generate_chat as G
+    from training.lm.grade import grade
+    G.main(["--n", "200", "--out", str(tmp_path / "chat")])
+    tok = _tok()
+    tok.save(tmp_path / "lm_tokenizer.json")
+    np.savez(tmp_path / "lm_chat.npz", **{k: v.astype(np.float16) for k, v in _weights(tok.vocab_size).items()})
+    (tmp_path / "lm_chat.json").write_text(json.dumps({"d_model": 32, "n_layer": 2, "n_head": 4, "max_ctx": 128}))
+    res, samples = grade(tmp_path, tmp_path / "chat" / "test.jsonl", n=20)
+    assert set(res) >= {"handoff", "reply_rate", "name", "on_topic", "ready"} and res["ready"] is False
+    assert res["graded"] == 20 + 60 and samples

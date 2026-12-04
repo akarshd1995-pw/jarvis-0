@@ -1027,7 +1027,7 @@ def gen_mood(c: Ctx):
 # What a model trained on this data has learned beyond plain actions. Jarvis reads this from the model
 # files and only uses its hand-written rules/repairs for what the model has NOT learned.
 TEACHES = ["play_modes", "copy_names", "mood", "briefing", "file_categories", "new_folder", "system_control",
-           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads"]
+           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads", "organizer"]
 
 
 # ---------------------------------------------------------------- directions (routes, travel time)
@@ -1684,6 +1684,53 @@ def gen_vocab(c: Ctx):
     return "vocab(action=list)", rng.choice(VOCAB_LIST), {}
 
 
+# ---------------------------------------------------------------- file organizer (phase 9)
+ORG_LIB = [("Downloads", ["downloads", "my downloads", "the downloads folder", "downloads folder"]),
+           ("Desktop", ["desktop", "my desktop", "the desktop"]), ("Documents", ["documents", "my documents"]),
+           ("Pictures", ["pictures", "my photos", "my pictures"]), ("Videos", ["videos", "my videos"])]
+ORG_SORT = frames("ORG_SORT", [
+    "organize {f}", "sort {f}", "tidy up {f}", "arrange {f}", "sort out {f}", "organize {f} by type",
+    "can you organize {f}",                                       # 6 val_ood
+    "please sort {f} for me",                                     # 7 test_ood
+    "clean up and sort {f}", "put {f} in order", "organize {f} please", "{f} is a mess, organize it",
+    "sort {f} into folders", "organise {f}",
+    "can you sort {f} into folders",                              # val_ood
+    "please organize {f} by type",                                # test_ood
+    "sort out the mess in {f}", "put everything in {f} in order", "please arrange {f}", "tidy {f} please",
+    "{f} is a mess, sort it", "sort {f} please", "can you tidy up {f}",
+    "please sort {f} into folders",                               # test_ood
+    "can you arrange {f} for me", "sort {f} for me",
+])
+ORG_SORT_HI = ["{f} ko organize karo", "{f} sort kar do", "{f} set karo"]
+ORG_THIS = ["file it", "file this", "file these", "sort this", "organize these", "put this where it belongs",
+            "put these where they belong", "file it away", "where does this go", "put it away", "ise sahi jagah rakho"]
+ORG_DUPES = ["find duplicate photos", "remove duplicate pictures", "find similar photos", "get rid of duplicate photos",
+             "delete similar pictures", "duplicate photos hata do", "clean up duplicate images", "show duplicate photos"]
+ORG_LARGE = ["show me big files", "find large files", "what large files can i delete", "list my biggest files",
+             "large files to clean up", "find huge old files", "bade files dikhao"]
+ORG_LEARN = ["learn where i file things", "relearn how i organize", "update the organizer", "learn where my files go"]
+
+
+def gen_organize(c: Ctx):
+    rng = c.rng
+    r = rng.random()
+    if r < 0.45:
+        folder, says = rng.choice(ORG_LIB)
+        tpl = rng.choice(ORG_SORT_HI) if c.hing else c.T(ORG_SORT)
+        return f"organize(action=sort, src={folder})", tpl.format(f=rng.choice(says)), {}
+    if r < 0.65:
+        return "organize(action=sort, src=this)", rng.choice(ORG_THIS), {}
+    if r < 0.82:
+        folder = rng.choice(["Pictures", "Pictures", "Downloads", "Desktop"])
+        text = rng.choice(ORG_DUPES)
+        if folder != "Pictures" and "hata do" not in text:
+            text += f" in {folder.lower()}"
+        return f"organize(action=duplicates, src={folder})", text, {}
+    if r < 0.94:
+        return "organize(action=large)", rng.choice(ORG_LARGE), {}
+    return "organize(action=learn)", rng.choice(ORG_LEARN), {}
+
+
 # ---------------------------------------------------------------- automations (phase 12)
 AUTO_DO = ["clean up my downloads", "clear temp files", "open cursor", "open spotify", "open my project", "play lofi",
            "play some lively music", "set volume to 30", "turn off wifi", "turn on bluetooth", "lock the pc",
@@ -1764,7 +1811,7 @@ CARE_DISK = frames("CARE_DISK", [
 ])
 CARE_DISK_HI = ["disk mein kitni jagah hai", "kitni jagah bachi hai", "storage kitna bacha hai"]
 CARE_CLEAN = {
-    "downloads": ["clean up my downloads", "clean up downloads", "tidy up my downloads", "declutter my downloads folder",
+    "downloads": ["clean up my downloads", "clean up downloads", "declutter my downloads folder",
                   "clear out the downloads", "downloads saaf karo"],
     "temp": ["clear temp files", "delete temporary files", "clean the temp folder", "remove old temp files",
              "wipe temp files", "temp files saaf karo", "get rid of temp files"],
@@ -1965,7 +2012,7 @@ GENERATORS = [
     (gen_remind, 15), (gen_open_app, 10), (gen_open_url, 8), (gen_open_folder, 5),
     (gen_system, 7), (gen_search, 6), (gen_search_web, 8), (gen_play, 12),
     (gen_window, 6), (gen_desktop, 3), (gen_media, 5), (gen_brightness, 3), (gen_set_volume, 3), (gen_radio, 3),
-    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4),
+    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4),
 ]
 _FNS, _WEIGHTS = zip(*GENERATORS)
 

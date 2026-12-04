@@ -286,7 +286,7 @@ def next_run(trig: dict, after: float) -> float | None:
 
 
 # ------------------------------------------------------------------ splitting a sentence into WHEN + DO
-_VERB = re.compile(r"^(?:open|launch|start|play|put|move|copy|clean|clear|delete|remove|empty|sort|organi[sz]e|tidy|"
+_VERB = re.compile(r"^(?:open|launch|start|play|put|move|copy|clean|clear|delete|remove|empty|sort|organi[sz]e|tidy|file|"
                    r"set|turn|switch|mute|unmute|lock|take|show|tell|give|read|check|run|close|pause|stop|resume|"
                    r"focus|search|find|back|zip|rename|archive|snap|maximi[sz]e|minimi[sz]e|brief|enable|disable|"
                    r"increase|decrease|raise|lower|dim|send|note|add|mark|shut|restart|sleep|hibernate|eject|"

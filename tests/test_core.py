@@ -1855,9 +1855,18 @@ def test_should_ask():
 
 
 def _jarvis(tmp_path):
+    """A Jarvis whose every folder (Downloads, Documents, temp...) lives in tmp_path: a test that cleans, sorts or
+    moves can never reach your real files, even when it runs inside the update check on your PC."""
     from jarvis.config import Config
     from jarvis.daemon import Jarvis
     cfg = Config(data_dir=tmp_path, encrypt_logs=False)
+    home = tmp_path / "home"
+    for name in list(cfg.folders) + ["Downloads", "Documents", "Desktop", "Pictures", "Music", "Videos"]:
+        p = home / ("Documents/Archive" if name.lower() == "archive" else name)
+        p.mkdir(parents=True, exist_ok=True)
+        cfg.folders[name] = str(p)
+    cfg.allowed_roots = [str(tmp_path)]
+    cfg.care_temp_dir = str(tmp_path / "temp")
     return Jarvis(cfg, confirm=lambda *a: True, data_root=tmp_path / "data")
 
 
@@ -3606,3 +3615,120 @@ def test_automation_rules_and_training_data():
         assert slot_faithful(p, text.replace("⁣", "")) or "⁣" in text, (text, prog)
         seen.add(p.calls[0].action + str(p.calls[0].args.get("action", "")))
     assert {"automate", "automationlist", "automationpause", "automationdelete", "automationrun"} <= seen
+
+
+# ---------------------------------------------------------------- phase 9: the file organizer
+def test_placement_model_learns_from_your_folders_and_moves():
+    from jarvis.organizer import journal_examples, name_words, train
+    assert name_words("Invoice_March-2026 (1).pdf") == ["invoice", "march"]
+    assert name_words("myResumeFinal.docx") == ["resume"]
+    lib = [(f"invoice_{m}.pdf", "Documents\\Bills") for m in ("jan", "feb", "mar", "apr")] + \
+          [(f"report{i}.pdf", "Documents\\Work") for i in range(6)] + [(f"paper_{i}.pdf", "Documents") for i in range(12)]
+    roots = {"Documents": __import__("pathlib").Path("/home/u/Documents")}
+    moves = journal_examples([("move", {"op": "move", "src": "/home/u/Documents/Career/resume_v2.pdf"}),
+                              ("move", {"op": "move", "src": "/home/u/Documents/Career/cv.pdf"}),
+                              ("move", {"op": "move", "src": "/home/u/.jarvis0/trash/b1/old.pdf"})],
+                             roots, trash=__import__("pathlib").Path("/home/u/.jarvis0/trash"))
+    assert moves == [("resume_v2.pdf", "Documents\\Career"), ("cv.pdf", "Documents\\Career")]   # clean-ups aren't filing
+    m = train(lib, moves)
+    assert m.guess("Invoice_June_2026.pdf").dest == "Documents\\Bills"
+    assert m.guess("q3 report.pdf").dest == "Documents\\Work"
+    assert m.guess("resume 2026.pdf").dest == "Documents\\Career"        # a move made through Jarvis counts triple
+    assert m.guess("random.pdf") is None                                 # ".pdf" alone never decides
+    assert m.guess("holiday.jpg") is None
+
+
+def test_plan_sorts_by_learning_then_type_and_leaves_some_alone(tmp_path):
+    import os
+    import time
+    from jarvis.organizer import plan, train
+    old = time.time() - 3600
+    for n in ("invoice_june.pdf", "song.mp3", "setup.exe", "weird.xyz", "big.zip.crdownload", "chart.png"):
+        (tmp_path / n).write_text("x")
+        os.utime(tmp_path / n, (old, old))
+    (tmp_path / "fresh.pdf").write_text("x")                            # just downloaded: leave it
+    m = train([(f"invoice_{i}.pdf", "Documents\\Bills") for i in range(4)], [])
+    moves, skipped = plan(sorted(tmp_path.iterdir()), tmp_path, m)
+    got = {mv.path.name: (mv.dest, mv.why) for mv in moves}
+    assert got == {"invoice_june.pdf": ("Documents\\Bills", "learned"), "song.mp3": ("Downloads\\Music", "type"),
+                   "setup.exe": ("Downloads\\Installers", "type"), "chart.png": ("Downloads\\Images", "type")}
+    assert {p.name for p in skipped} == {"weird.xyz", "big.zip.crdownload", "fresh.pdf"}
+
+
+def test_duplicate_photos_by_perceptual_hash(tmp_path):
+    PIL = pytest.importorskip("PIL.Image")
+    from jarvis.organizer import dhash, similar_photos
+    img = PIL.new("RGB", (64, 64))
+    img.putdata([(x * 4, y * 4, (x + y) * 2) for y in range(64) for x in range(64)])
+    img.save(tmp_path / "sunset.png")
+    img.resize((32, 32)).save(tmp_path / "sunset (1).png")
+    img.save(tmp_path / "sunset.jpg", quality=60)                       # re-saved as a lossy JPEG
+    other = PIL.new("RGB", (64, 64))
+    other.putdata([((x * 37) % 255, (y * 91) % 255, (x * y) % 255) for y in range(64) for x in range(64)])
+    other.save(tmp_path / "other.png")
+    assert dhash(tmp_path / "nope.png") is None
+    groups = similar_photos(sorted(tmp_path.iterdir()))
+    assert len(groups) == 1
+    keep, extra = groups[0]
+    assert keep.name in ("sunset.png", "sunset.jpg") and "sunset (1).png" in {p.name for p in extra}
+    assert "other.png" not in {p.name for p in [keep] + extra}
+
+
+def test_organizer_through_jarvis(tmp_path):
+    import os
+    import time
+    from jarvis.daemon import Jarvis
+    from jarvis.selftest import _sandbox
+    cfg, _ = _sandbox(tmp_path)                                          # never your real Downloads/Documents
+    j = Jarvis(cfg, confirm=lambda *a: True, data_root=tmp_path / "project-data")
+    dl = j.config.resolve_folder("Downloads")
+    assert str(tmp_path) in str(dl)
+    bills = j.config.resolve_folder("Documents") / "Bills"
+    bills.mkdir(parents=True, exist_ok=True)
+    for n in ("invoice_a.pdf", "invoice_b.pdf", "invoice_c.pdf"):
+        (bills / n).write_text("x")
+    old = time.time() - 3600
+    for n in ("invoice_june.pdf", "song.mp3"):
+        (dl / n).write_text("x")
+        os.utime(dl / n, (old, old))
+    asked = []
+    j.executor.confirm = lambda tier, q, items: asked.append((q, items)) or True
+    out = j.handle("organize my downloads")
+    assert asked and "Documents\\Bills" in asked[0][0] and "Undo" in asked[0][0]       # you see the plan first
+    assert (bills / "invoice_june.pdf").exists() and (dl / "Music" / "song.mp3").exists()
+    assert "went where you usually keep them" in out
+    j.handle("undo")
+    assert (dl / "invoice_june.pdf").exists() and (dl / "song.mp3").exists()
+    # "file it" for a file that just arrived, run by an automation: sorting doesn't ask, photo removal always does
+    from jarvis.safety import needs_confirmation
+    assert not needs_confirmation("organize", j._auto_confirm_actions(), {"action": "sort"})
+    assert needs_confirmation("organize", j._auto_confirm_actions(), {"action": "duplicates"})
+    j.handle("when a pdf lands in downloads file it")
+    rule = j.automations.rules[0]
+    assert rule.program == "organize(action=sort, src=this)"
+    asked.clear()
+    j._run_rule(rule, [str(dl / "invoice_june.pdf")])
+    assert (bills / "invoice_june.pdf").exists() and not asked and (dl / "song.mp3").exists()   # only that file
+
+
+def test_organizer_rules_and_training_data():
+    import random
+    from datagen.generate_intents import TEACHES, Ctx, gen_organize
+    from jarvis.dsl.grammar import canonical
+    from jarvis.nlu.rule_parser import rule_parse
+    cases = {"organize my downloads": "organize(action=sort, src=Downloads)",
+             "tidy up my downloads": "organize(action=sort, src=Downloads)",
+             "downloads ko organize karo": "organize(action=sort, src=Downloads)",
+             "file it": "organize(action=sort, src=this)",
+             "find duplicate photos": "organize(action=duplicates, src=Pictures)",
+             "what large files can i delete": "organize(action=large)",
+             "learn where i file things": "organize(action=learn)",
+             "clean up my downloads": "care(action=cleanup, what=downloads)",
+             "every friday organize my downloads": 'automate(do="organize my downloads", when="every friday")'}
+    for text, want in cases.items():
+        assert str(rule_parse(text)) == want, (text, rule_parse(text))
+    assert "organizer" in TEACHES
+    r = random.Random(1)
+    progs = {canonical(gen_organize(Ctx(r, "train"))[0]) for _ in range(600)}
+    for bit in ("action=sort, src=Downloads", "src=this", "action=duplicates", "action=large", "action=learn"):
+        assert any(bit in p for p in progs), bit

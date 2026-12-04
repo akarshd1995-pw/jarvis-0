@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 RULES_FIRST = {"window", "desktop", "media", "brightness", "set_volume", "radio", "screenshot", "screen_record",
                "power", "training", "briefing", "maintenance", "directions",
                "note", "find_notes", "delete_note", "workspace", "focus", "gaming", "task", "vocab", "screen_time", "breaks", "care",
-               "automate", "automation"}
+               "automate", "automation", "organize"}
 # New values of an action the model already knows: rules handle them until the model learned that feature
 NEW_VALUES = {("training", "review"): "usage_review",
               ("care", "cleanup"): "care_downloads"}

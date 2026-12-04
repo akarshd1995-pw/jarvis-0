@@ -72,6 +72,11 @@ def _size(n: float) -> str:
     return human(n)
 
 
+def _org_groups(groups) -> str:
+    """[(dest, n, why)] -> 'Downloads\\Images 5, Documents\\Bills 2'"""
+    return ", ".join(f"{d} {n}" for d, n, _ in groups[:5]) + (f", +{len(groups) - 5} more" if len(groups) > 5 else "")
+
+
 def _weekday(day: str) -> str:
     from datetime import datetime
     return datetime.strptime(day, "%Y-%m-%d").strftime("%a")
@@ -212,6 +217,8 @@ class Persona:
             return self._plan_care(d)
         if k == "automation":
             return self._plan_automation(d)
+        if k == "organize":
+            return self._plan_organize(d)
         if k == "tasks":
             return self._plan_tasks(d)
         if k == "gaming":
@@ -244,6 +251,11 @@ class Persona:
             return f"confirm_window_{d['action']}", {"target": app_name(d["app"]) if d.get("app") else "the window"}
         if preview.kind == "radio":
             return f"confirm_radio_{d['state']}", {"device": "Wi-Fi" if d["kind"] == "wifi" else "Bluetooth"}
+        if preview.kind == "organize" and d.get("op") == "sort":
+            return "confirm_org_sort", {"count": self._num(d["count"], False), "src": d["src"],
+                                        "folders": self._num(d["folders"], False), "groups": _org_groups(d["groups"])}
+        if preview.kind == "organize" and d.get("op") == "duplicates":
+            return "confirm_org_dupes", {"count": self._num(d["count"], False), "src": d["src"], "size": _size(d["bytes"])}
         if preview.kind == "automation" and d.get("op") == "delete":
             return "confirm_auto_delete", {"names": "; ".join(d["names"])}
         if preview.kind == "care" and d.get("op") == "cleanup":
@@ -388,6 +400,32 @@ class Persona:
     def _mins(m: float) -> str:
         from ..focus import fmt_left
         return fmt_left(int(m * 60))
+
+    def _plan_organize(self, d: dict) -> tuple[str, dict]:
+        op = d["op"]
+        if op == "sort":
+            if not d["count"]:
+                extra = f" ({self._num(d['skipped'], False).capitalize()} are new or a kind I leave alone.)" \
+                    if d.get("skipped") else ""
+                return "org_nothing", {"src": d["src"], "extra": extra}
+            learned = f" {self._num(d['learned'], False).capitalize()} went where you usually keep them." \
+                if d.get("learned") else ""
+            return "org_sorted", {"count": self._num(d["count"], False), "files": "file" if d["count"] == 1 else "files",
+                                  "src": d["src"], "groups": _org_groups(d["groups"]), "learned": learned}
+        if op == "duplicates":
+            if not d["count"]:
+                return "org_no_dupes", {"src": d["src"], "looked": self._num(d["looked"], False)}
+            return "org_dupes", {"count": self._num(d["count"], False), "size": _size(d["bytes"]),
+                                 "groups": self._num(d["groups"], False)}
+        if op == "large":
+            if not d["files"]:
+                return "org_no_large", {}
+            files = "; ".join(f"{n} ({b / 2**30:.1f} GB, {days} days)" for n, _, b, days in d["files"][:6])
+            return "org_large", {"files": files}
+        if op == "learned":
+            places = ", ".join(d["places"][:5]) or "nowhere in particular yet"
+            return "org_learned", {"examples": self._num(d["examples"], False), "places": places}
+        return "", {"summary": "Done."}
 
     def _plan_automation(self, d: dict) -> tuple[str, dict]:
         from ..dates import nice

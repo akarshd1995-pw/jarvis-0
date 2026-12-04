@@ -117,6 +117,8 @@ SCHEMA: dict[str, dict] = {
     "find_notes":    {"args": {"query": "str|ref", "kind": "ident", "when": "ident"}, "required": [],
                       "enum": {"kind": ["note", "journal"], "when": ["today", "yesterday", "week", "month"]}},
     "delete_note":   {"args": {"query": "str"}, "required": ["query"]},
+    "organize":      {"args": {"action": "ident", "src": "ident|str"}, "required": ["action"],          # phase 9
+                      "enum": {"action": ["sort", "duplicates", "large", "learn"]}},
     "automate":      {"args": {"when": "str", "do": "str"}, "required": ["when", "do"]},                 # phase 12
     "automation":    {"args": {"action": "ident", "name": "str"}, "required": ["action"],
                       "enum": {"action": ["list", "pause", "resume", "delete", "run", "history"]}},

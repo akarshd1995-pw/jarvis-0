@@ -453,6 +453,32 @@ WELL_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "breaks(action=status)"),
 ]
 
+# ---- phase 9: the file organizer
+_LIB = r"(downloads|desktop|documents|pictures|photos|videos|music)"
+ORG_RULES: list[tuple[re.Pattern, callable]] = [
+    (re.compile(rf"^(?:please )?(?:organi[sz]e|sort|arrange|tidy(?: up)?|sort out)(?: out)? (?:my |the |all my )?{_LIB}"
+                rf"(?: folder)?(?: by type| for me| please)?$|^{_LIB}(?: folder)? (?:ko )?(?:organi[sz]e|sort|arrange|"
+                rf"set) (?:karo|kar do)$", re.I),
+     lambda m, t: f"organize(action=sort, src={(m.group(1) or m.group(2)).lower().replace('photos', 'pictures').capitalize()})"),
+    (re.compile(r"^(?:please )?(?:file|sort|organi[sz]e|put away) (?:it|this|these|them|that|those)"
+                r"(?: away| for me| where (?:it|they) belongs?| in the right (?:place|folder))?$"
+                r"|^put (?:it|this|these|them) where (?:it|they) belongs?$|^where does this go\??$|^ise sahi jagah rakho$", re.I),
+     lambda m, t: "organize(action=sort, src=this)"),
+    (re.compile(r"^(?:find|remove|delete|clean up|get rid of|show)(?: the| my| all)? (?:duplicate|similar|same|near-duplicate|"
+                r"repeated) (?:photos|pictures|images|pics)(?: in (?:my |the )?(\w+))?$"
+                r"|^duplicate (?:photos|pictures|images)(?: hata do| dhundo| nikalo)?$", re.I),
+     lambda m, t: "organize(action=duplicates, src=" +
+     ((m.group(1) or "pictures").lower().replace("photos", "pictures").capitalize()) + ")"),
+    (re.compile(r"^(?:find|show|list)(?: me)? (?:my |the )?(?:large|big|huge|biggest)(?: old)? files"
+                r"(?: (?:i can|to) (?:delete|clean up|remove))?\??$|^what (?:big|large) files can i (?:delete|remove)\??$"
+                r"|^large files to clean up$|^(?:bade|badi) files dikhao$", re.I),
+     lambda m, t: "organize(action=large)"),
+    (re.compile(r"^(?:learn|relearn) (?:where|how) (?:i|my files?) (?:file|organi[sz]e|go|keep)(?: (?:things|my files|stuff))?$"
+                r"|^(?:update|refresh|retrain) the (?:organi[sz]er|file sorter)$", re.I),
+     lambda m, t: "organize(action=learn)"),
+]
+
+
 # ---- phase 12: automations
 def _automate(text: str) -> str | None:
     from ..automations import split_rule
@@ -501,7 +527,7 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=cleanup, what=installers)"),
     (re.compile(r"^(?:clear|clean up|delete|remove|get rid of|find) (?:the |my |all )?duplicate(?:s| files| downloads)(?: (?:in|from) (?:my )?downloads)?$", re.I),
      lambda m, t: "care(action=cleanup, what=duplicates)"),
-    (re.compile(r"^(?:clean up|clean|tidy up|tidy|clear out|declutter) (?:my |the )?downloads(?: folder)?$"
+    (re.compile(r"^(?:clean up|clean|clear out|declutter) (?:my |the )?downloads(?: folder)?$"
                 r"|^downloads(?: folder)? (?:saaf karo|saaf kar do|clean karo)$", re.I),
      lambda m, t: "care(action=cleanup, what=downloads)"),
     (re.compile(rf"^(?:free up (?:some )?(?:disk )?space{_PC}|clean up{_PC}|clean{_PC} up|(?:pc|computer|laptop) saaf karo|jagah khali karo)$", re.I),
@@ -523,7 +549,7 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=temps)"),
 ]
 
-RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
+RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + ORG_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
     (re.compile(r"^undo\b", re.I), lambda m, t: "undo()"),
     (re.compile(r"^(?!.*\btraining\b)(?:(?:hey )?jarvis,? )?(?:what(?:'s| is) the |show (?:me )?the |give me (?:the )?|get (?:me )?(?:the )?)?"
                 r"(?:(?:fastest|quickest|best|shortest) )?(?:route|way|directions?|road)(?: please)? (?:from .+ )?to .+$"

@@ -34,6 +34,7 @@ ACTION_TIERS: dict[str, Tier] = {
     "screen_time": Tier.SAFE,
     "care": Tier.SAFE,
     "automate": Tier.SAFE,
+    "organize": Tier.SAFE,
     "automation": Tier.SAFE,
     "breaks": Tier.SAFE,                    # teaching a nickname; undo forgets it                     # deleting one asks first (below); everything can be undone
     "gaming": Tier.SAFE,                # start / save / list; close and delete ask first (below)      # always asks, showing which note; undo brings it back
@@ -85,6 +86,11 @@ def needs_confirmation(action: str, confirm_actions: list[str] | None = None, ar
         return str((args or {}).get("action")) == "delete"
     if action == "focus":                      # blocking apps / sites: say which, and ask
         return str((args or {}).get("action")) == "start" and str((args or {}).get("block")) == "yes"
+    if action == "organize":                   # sorting moves files: asks like a move does; removing photos always asks
+        act = str((args or {}).get("action", "sort"))
+        if act == "duplicates":
+            return True
+        return act == "sort" and (confirm_actions is None or "move_files" in confirm_actions)
     if action == "automation":                 # deleting a rule asks (undo still brings it back)
         return str((args or {}).get("action")) == "delete"
     if action == "care":                       # clearing files is deleting, to you: always ask

@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 IS_WINDOWS = sys.platform == "win32"
 RESULTS_TTL = 600                      # "these" can mean the results Jarvis showed you, for 10 minutes
 
-FILE_ACTIONS = ("move_files", "copy_files", "delete_files", "list_files")
+FILE_ACTIONS = ("move_files", "copy_files", "delete_files", "list_files", "organize")
 TEXT_ARGS = {"search_web": "query", "play_media": "query", "search_memory": "query", "open_url": "url",
              "remind": "text", "directions": "destination", "note": "text", "find_notes": "query", "task": "text"}
 

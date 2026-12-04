@@ -6,7 +6,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .actions import care, control, files, system, training, maps, notes, workspace, tasks
+from .actions import care, control, organize, files, system, training, maps, notes, workspace, tasks
 from .actions.base import ActionResult, Ctx
 from .config import Config
 from .dsl.grammar import Program
@@ -24,6 +24,7 @@ REGISTRY: dict[str, Handler] = {
     "delete_note": notes.delete_note,
     "workspace": workspace.workspace,
     "care": care.care,
+    "organize": organize.organize,
     "task": tasks.task,
     "open_folder": system.open_folder,
     "remind": system.remind,

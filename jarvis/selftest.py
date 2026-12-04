@@ -43,6 +43,7 @@ DRY = {
     "care": "care(action=temps)",
     "automate": 'automate(when="every friday at 6 pm", do="show my tasks")',
     "automation": "automation(action=list)",
+    "organize": "organize(action=large)",
 }
 LIVE_ACTIONS = {"list_files", "move_files", "copy_files", "delete_files", "remind", "search_memory", "undo",
                 "open_result", "note", "find_notes", "delete_note"}
@@ -284,7 +285,7 @@ def run(log=print) -> list[Check]:
                 steps["pause"] = reply_ok('automation(action=pause, name="screen time")')[0] and not eng.rules[0].enabled
                 steps["delete"] = reply_ok('automation(action=delete, name="screen time")')[0] and not eng.rules
                 steps["undo delete"] = reply_ok("undo()")[0] and len(eng.rules) == 1
-                ok, _ = reply_ok(f'automate(when="when a pdf lands in inbox", do="move it to Inbox\\\\Done")')
+                ok, _ = reply_ok('automate(when="when a pdf lands in inbox", do="move it to Inbox\\\\Done")')
                 eng.due(folders={"Inbox": inbox})                        # first look: existing files don't count
                 pdf = inbox / "bill.pdf"
                 pdf.write_bytes(b"%PDF-1.4 test")
@@ -295,6 +296,45 @@ def run(log=print) -> list[Check]:
                 bad = [k for k, v in steps.items() if not v]
                 return not bad, "failed: " + ", ".join(bad) if bad else ""
             check("automations: make, run, pause, delete, undo, file rule", automations)
+
+            def organizer():                                  # phase 9: learn, sort (learned + by type), undo, photos
+                home = root / "home"
+                bills, sortme, dupes = home / "Documents" / "Bills", home / "Sortme", home / "Dupes"
+                for d in (bills, sortme, dupes):
+                    d.mkdir(parents=True, exist_ok=True)
+                cfg.folders.update({"Sortme": str(sortme), "Dupes": str(dupes)})
+                for n in ("invoice_jan.pdf", "invoice_feb.pdf", "invoice_mar.pdf", "invoice_apr.pdf"):
+                    (bills / n).write_text("bill")
+                old = time.time() - 86400
+                for n in ("invoice_june.pdf", "chart.png", "setup.exe"):
+                    (sortme / n).write_text("x")
+                    os.utime(sortme / n, (old, old))
+                (sortme / "fresh.pdf").write_text("just downloaded")
+                steps = {"learn": reply_ok("organize(action=learn)")[0]}
+                sorted_ok, said = reply_ok("organize(action=sort, src=Sortme)")
+                steps["sort"] = sorted_ok and \
+                    (bills / "invoice_june.pdf").exists() and (sortme / "Images" / "chart.png").exists() and \
+                    (sortme / "Installers" / "setup.exe").exists() and (sortme / "fresh.pdf").exists()
+                steps["undo sort"] = reply_ok("undo()")[0] and (sortme / "invoice_june.pdf").exists() and \
+                    (sortme / "chart.png").exists()
+                try:
+                    from PIL import Image
+                    big = Image.new("RGB", (64, 64))
+                    big.putdata([(x * 4, y * 4, (x + y) * 2) for y in range(64) for x in range(64)])
+                    big.save(dupes / "sunset.png")
+                    big.resize((32, 32)).save(dupes / "sunset (1).png")
+                    other = Image.new("RGB", (64, 64))
+                    other.putdata([((x * 37) % 255, (y * 91) % 255, (x * y) % 255) for y in range(64) for x in range(64)])
+                    other.save(dupes / "different.png")
+                    steps["photos"] = reply_ok("organize(action=duplicates, src=Dupes)")[0] and \
+                        (dupes / "sunset.png").exists() and not (dupes / "sunset (1).png").exists() and \
+                        (dupes / "different.png").exists()
+                    steps["undo photos"] = reply_ok("undo()")[0] and (dupes / "sunset (1).png").exists()
+                except ImportError:
+                    pass
+                bad = [k for k, v in steps.items() if not v]
+                return not bad, ("failed: " + ", ".join(bad) + f" (sort said: {said})") if bad else ""
+            check("organizer: learn, sort, undo, duplicate photos", organizer)
             # 5. everything else as a preview
             from .actions.base import Ctx
             ctx = Ctx(cfg, j.store, "selftest")

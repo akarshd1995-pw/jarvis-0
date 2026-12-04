@@ -100,6 +100,19 @@ class Store:
                              (batch_id, time.time(), op, json.dumps(inverse)))
             self._db.commit()
 
+    def moves(self, limit: int = 5000) -> list[tuple[str, dict]]:
+        """Recent file moves that weren't undone: [(op, inverse)] (phase 9 learns where you file things)."""
+        with self._lock:
+            rows = self._db.execute("SELECT op, inverse FROM journal WHERE undone = 0 AND status = 'done' "
+                                    "AND op = 'move' ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for op, inv in rows:
+            try:
+                out.append((op, json.loads(inv)))
+            except (TypeError, ValueError):
+                continue
+        return out
+
     def begin(self, batch_id: str, op: str, inverse: dict, detail: dict) -> int:
         """Write-ahead: record a step as pending before touching the file."""
         with self._lock:

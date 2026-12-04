@@ -124,6 +124,14 @@ class Executor:
             try:
                 if inverse.get("op") in ("note_forget", "note_restore"):          # phase 30: notes
                     self.store.set_note_deleted(inverse["id"], inverse["op"] == "note_forget")
+                elif inverse.get("op") == "auto_set":                            # phase 12: an automation
+                    from . import automations as A
+                    if A.CURRENT is not None:
+                        eng = A.CURRENT[0]
+                        if inverse["before"] is None:
+                            eng.remove(inverse["id"])
+                        else:
+                            eng.restore(inverse["before"])
                 elif inverse.get("op") == "limit_set":                           # phase 34: a screen-time limit
                     from . import wellbeing as W
                     if W.CURRENT is not None:

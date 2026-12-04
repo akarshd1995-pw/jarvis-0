@@ -101,6 +101,12 @@ def _dest_clause(rest: str) -> str | None:
     m = re.match(r"^(?:to|into)\s+([a-zA-Z]:[/\\].+)$", rest)
     if m:
         return f'dest="{m.group(1).replace(chr(92), "/")}"'
+    m = re.match(r"^(?:to|into|in)\s+(?:the\s+|my\s+)?([A-Za-z]\w*[\\/][\w .\-\\/]*\w)(?:\s+folder)?$", rest)
+    if m:                                       # phase 12: a folder inside a known one ("to Documents\\PDFs")
+        return f'dest="{m.group(1).replace(chr(92), "/")}"'
+    m = re.match(r"^(?:to|into|in)\s+(?:the\s+|my\s+)([A-Za-z][\w\-]*)\s+folder$", rest, re.I)
+    if m:                                       # "to my backup folder": looked up by name when it runs
+        return f'dest="{m.group(1)}"'
     return None
 
 
@@ -447,6 +453,40 @@ WELL_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "breaks(action=status)"),
 ]
 
+# ---- phase 12: automations
+def _automate(text: str) -> str | None:
+    from ..automations import split_rule
+    got = split_rule(text)
+    if got is None:
+        return None
+    when, do = got
+    return f'automate(when="{_q(when)}", do="{_q(do)}")'
+
+
+def _auto_manage(act: str, name: str | None) -> str:
+    return f'automation(action={act}' + (f', name="{_q(name.strip())}")' if name and name.strip() else ")")
+
+
+_AUTO = r"(?:automation|automations|rule|rules|schedule|scheduled task)"
+AUTO_RULES: list[tuple[re.Pattern, callable]] = [
+    (re.compile(rf"^(?:(?:list|show)(?: me)? (?:my |all )?{_AUTO}|what {_AUTO} do i have|my {_AUTO}|"
+                rf"which {_AUTO} (?:are|do i have) (?:running|set up|on)|automations? dikhao)\??$", re.I),
+     lambda m, t: "automation(action=list)"),
+    (re.compile(rf"^(?:what did|what have) my {_AUTO} (?:do|done)(?: today| this week)?\??$|^{_AUTO} (?:history|log)$", re.I),
+     lambda m, t: "automation(action=history)"),
+    (re.compile(rf"^(pause|stop|disable|turn off|resume|unpause|enable|turn on|restart|delete|remove|run|trigger) "
+                rf"(?:the |my )?(?:(.+?) )?{_AUTO}(?: (?:for|called|named|about) (.+?))?(?: now)?$", re.I),
+     lambda m, t: _auto_manage({"pause": "pause", "stop": "pause", "disable": "pause", "turn off": "pause",
+                                "resume": "resume", "unpause": "resume", "enable": "resume", "turn on": "resume",
+                                "restart": "resume", "delete": "delete", "remove": "delete", "run": "run",
+                                "trigger": "run"}[m.group(1).lower()], m.group(3) or m.group(2))),
+    (re.compile(r"^(?:jarvis,?\s+|please\s+|automate:?\s+|set up an automation:?\s+|create an automation:?\s+)*"
+                r"(?=.*\b(?:every|each|daily|weekly|monthly|hourly|whenever|when|har|roz|rozana|jab|weekdays|weekends|"
+                r"mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|startup|tomorrow|tonight)\b).+$", re.I),
+     lambda m, t: _automate(t)),
+]
+
+
 # ---- phase 37: system care
 _PC = r"(?: (?:my |the )?(?:pc|computer|laptop|system|disk|drive|c drive|c:))?"
 CARE_RULES: list[tuple[re.Pattern, callable]] = [
@@ -461,6 +501,9 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=cleanup, what=installers)"),
     (re.compile(r"^(?:clear|clean up|delete|remove|get rid of|find) (?:the |my |all )?duplicate(?:s| files| downloads)(?: (?:in|from) (?:my )?downloads)?$", re.I),
      lambda m, t: "care(action=cleanup, what=duplicates)"),
+    (re.compile(r"^(?:clean up|clean|tidy up|tidy|clear out|declutter) (?:my |the )?downloads(?: folder)?$"
+                r"|^downloads(?: folder)? (?:saaf karo|saaf kar do|clean karo)$", re.I),
+     lambda m, t: "care(action=cleanup, what=downloads)"),
     (re.compile(rf"^(?:free up (?:some )?(?:disk )?space{_PC}|clean up{_PC}|clean{_PC} up|(?:pc|computer|laptop) saaf karo|jagah khali karo)$", re.I),
      lambda m, t: "care(action=cleanup, what=all)"),
     (re.compile(r"^(?:empty|clear) (?:your|jarvis(?:'s)?|the jarvis) trash$", re.I),
@@ -480,7 +523,7 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=temps)"),
 ]
 
-RULES: list[tuple[re.Pattern, callable]] = CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
+RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
     (re.compile(r"^undo\b", re.I), lambda m, t: "undo()"),
     (re.compile(r"^(?!.*\btraining\b)(?:(?:hey )?jarvis,? )?(?:what(?:'s| is) the |show (?:me )?the |give me (?:the )?|get (?:me )?(?:the )?)?"
                 r"(?:(?:fastest|quickest|best|shortest) )?(?:route|way|directions?|road)(?: please)? (?:from .+ )?to .+$"

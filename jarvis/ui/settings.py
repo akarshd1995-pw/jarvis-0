@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 import re
 import tkinter as tk
@@ -54,8 +55,8 @@ class Toggle(tk.Canvas):
 
 
 class SettingsWindow:
-    PAGES = ["General", "Persona", "HUD & alerts", "Briefings", "Focus & gaming", "Wellbeing", "Places & maps",
-             "Folders & apps", "Privacy"]
+    PAGES = ["General", "Persona", "HUD & alerts", "Briefings", "Focus & gaming", "Wellbeing", "Automations",
+             "Places & maps", "Folders & apps", "Privacy"]
 
     def __init__(self, parent: tk.Misc, config: Config):
         self.config = config
@@ -293,6 +294,22 @@ class SettingsWindow:
                       "Program files, comma separated: steam.exe, discord.exe ...")
             self._row(pg, "Gaming mode by itself", tog(self.gaming_auto),
                       "When a full-screen game starts: quiet, HUD hidden, training paused; a summary afterwards.")
+        elif name == "Automations":
+            from .. import automations as A
+            self._title(pg, "Automations", "Rules that run your commands by themselves. Make them by asking, e.g. "
+                                           "\"every Friday at 6 pm clean up my downloads\".")
+            eng = A.CURRENT[0] if A.CURRENT else None
+            self.auto_vars = {}
+            if eng is None or not eng.rules:
+                tk.Label(pg, text="No automations yet.", bg=T.BG, fg=T.MUTED, font=T.F(10)).pack(anchor="w", pady=8)
+            for r in (eng.rules if eng else []):
+                var = tk.BooleanVar(value=r.enabled)
+                self.auto_vars[r.id] = var
+                last = f"  ·  last: {r.last_result[:60]}" if r.last_result else ""
+                self._row(pg, f"{r.do}", tog(var), f"{A.describe(r.trigger).capitalize()}  ·  runs {r.program}{last}")
+            tk.Label(pg, text="Say \"pause the friday automation\", \"delete the pdf rule\" or \"what did my automations "
+                              "do today\". Deletes ask first and \"undo\" brings them back.", bg=T.BG, fg=T.FAINT,
+                     font=T.F(9), wraplength=520, justify="left").pack(anchor="w", pady=(12, 0))
         elif name == "Wellbeing":
             self._title(pg, "Wellbeing", "Small nudges. Never during a focus session or a game.")
             self._row(pg, "Eye breaks (20-20-20)", tog(self.w_eyes),
@@ -394,6 +411,15 @@ class SettingsWindow:
         c.maps_api_key = protect(key) if key else ""        # encrypted to your Windows account
         c.maps_osm = self.maps_osm.get()
         c.learn_from_usage = self.learn.get()
+        from .. import automations as A                 # phase 12: rule switches
+        if A.CURRENT and getattr(self, "auto_vars", None):
+            eng = A.CURRENT[0]
+            for r in eng.rules:
+                v = self.auto_vars.get(r.id)
+                if v is not None and r.enabled != v.get():
+                    r.enabled = v.get()
+                    r.next_at = A.next_run(r.trigger, time.time()) if r.enabled else r.next_at
+            eng.save()
         c.wellbeing_eyes, c.wellbeing_stretch = self.w_eyes.get(), self.w_stretch.get()
         c.wellbeing_winddown, c.screen_limits_enforce = self.w_wind.get(), self.w_enforce.get()
         limits = {}

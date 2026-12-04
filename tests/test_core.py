@@ -3428,3 +3428,181 @@ def test_play_and_set_volume_in_one_sentence():
     b.model = FakeModel2()
     prog, how = b.resolve("search react hooks and open notepad please")
     assert 'query="react hooks' in str(prog) and "open_app" in str(prog)
+
+
+# ---------------------------------------------------------------- phase 12: automations
+def test_when_parsing_and_next_runs():
+    from datetime import datetime
+    from jarvis.automations import describe, next_run, parse_when
+    now = datetime(2026, 12, 4, 19, 30).timestamp()                     # a Friday evening
+    cases = {"every friday at 6 pm": ("every Friday at 6:00 PM", datetime(2026, 12, 11, 18, 0)),
+             "every weekday at 9:30": ("every weekday at 9:30 AM", datetime(2026, 12, 7, 9, 30)),
+             "har friday shaam 6 baje": ("every Friday at 6:00 PM", datetime(2026, 12, 11, 18, 0)),
+             "roz subah 9 baje": ("every day at 9:00 AM", datetime(2026, 12, 5, 9, 0)),
+             "every evening at 7": ("every day at 7:00 PM", datetime(2026, 12, 5, 19, 0)),
+             "on the 1st of every month": ("on the 1st of every month at 9:00 AM", datetime(2027, 1, 1, 9, 0)),
+             "tomorrow at 9": ("once, Sat 5 Dec at 09:00 AM", datetime(2026, 12, 5, 9, 0))}
+    for text, (words, when) in cases.items():
+        t = parse_when(text, now)
+        assert t is not None, text
+        assert describe(t).replace(" 9:00", " 09:00") == words.replace(" 9:00", " 09:00") or text == "tomorrow at 9", (text, describe(t))
+        assert datetime.fromtimestamp(next_run(t, now)) == when, text
+    assert parse_when("every 2 hours")["minutes"] == 120 and parse_when("every minute")["minutes"] == 5
+    for text, kind in {"when a pdf lands in downloads": "file", "whenever i download a zip": "file",
+                       "when i open steam": "app", "jab main steam kholu": "app", "when i plug in the charger": "power",
+                       "when the battery drops below 20%": "battery", "at startup": "startup",
+                       "when i'm away for 10 minutes": "idle", "when i connect to home wifi": "wifi"}.items():
+        assert parse_when(text)["type"] == kind, text
+    for text in ("when is my meeting", "every friday clean", "sometime soon", "play every song"):
+        assert parse_when(text) is None, text
+
+
+def test_splitting_a_sentence_into_when_and_do():
+    from jarvis.automations import split_rule
+    assert split_rule("every friday at 6 pm clean up my downloads") == ("every friday at 6 pm", "clean up my downloads")
+    assert split_rule("open cursor every weekday at 9") == ("every weekday at 9", "open cursor")
+    assert split_rule("downloads saaf karo har sunday") == ("har sunday", "downloads saaf karo")
+    assert split_rule("when a pdf lands in downloads move it to documents") == \
+        ("when a pdf lands in downloads", "move it to documents")
+    for not_a_rule in ("remind me every day at 9 to drink water", "add task pay rent every month on the 1st",
+                       "turn off spotify at startup", "play every song by arijit", "open notepad", "when is my meeting"):
+        assert split_rule(not_a_rule) is None, not_a_rule
+
+
+def test_engine_runs_rules_when_due(tmp_path):
+    import os
+    from jarvis.automations import Engine, parse_when
+    clk = _Clock()
+    clk.t = __import__("datetime").datetime(2026, 12, 4, 17, 59).timestamp()
+    e = Engine(tmp_path / "a.json", clock=clk)
+    fri = e.add("every friday at 6 pm", "clean up my downloads", "care(action=cleanup, what=all)",
+                parse_when("every friday at 6 pm", clk.t))
+    once = e.add("tomorrow at 9", "open zoom", "open_app(name=zoom)", parse_when("tomorrow at 9", clk.t))
+    start = e.add("at startup", "open spotify", "open_app(name=spotify)", parse_when("at startup"))
+    assert [r.id for r, _ in e.due()] == [start.id]                    # startup fires on the first look only
+    clk.t += 120
+    assert [r.id for r, _ in e.due()] == [fri.id] and not e.due()       # 6 pm Friday, once
+    clk.t += 16 * 3600                                                  # Saturday 10 am: the 9 am one-off is 1 h late
+    assert [r.id for r, _ in e.due()] == [once.id] and not once.enabled
+    clk.t += 7 * 86400 + 4 * 3600                                       # PC off all next Friday evening
+    assert not e.due() and "skipped" in fri.last_result                 # far too late: skipped, and said so
+    # apps, power, battery, idle, wifi
+    steam = e.add("when i open steam", "set volume to 30", "set_volume(level=30)", parse_when("when i open steam"))
+    plug = e.add("when i plug in the charger", "turn on wifi", "radio(kind=wifi, state=on)",
+                 parse_when("when i plug in the charger"))
+    low = e.add("when the battery drops below 20%", "lock the pc", "system(action=lock)",
+                parse_when("when the battery drops below 20%"))
+    home = e.add("when i connect to home wifi", "open spotify", "open_app(name=spotify)",
+                 parse_when("when i connect to home wifi"))
+    e.due(on_battery=True, battery=50, wifi="Office")
+    ids = lambda **kw: [r.id for r, _ in e.due(**kw)]                   # noqa: E731
+    assert ids(fg_exe="steam.exe", on_battery=False, battery=50, wifi="Home") == [steam.id, plug.id, home.id]
+    assert ids(fg_exe="chrome.exe", on_battery=False, battery=50, wifi="Home") == []
+    assert ids(fg_exe="steam.exe") == []                                # cooldown: not again within 30 min
+    assert ids(on_battery=True, battery=19) == [low.id] and ids(on_battery=True, battery=18) == []
+    # files: only new, finished ones, of the right kind
+    dl = tmp_path / "Downloads"
+    dl.mkdir()
+    (dl / "old.pdf").write_text("x")
+    pdfs = e.add("when a pdf lands in downloads", "move it to documents", "move_files(dest=Documents, src=this)",
+                 parse_when("when a pdf lands in downloads"))
+    assert e.due(folders={"Downloads": dl}) == []                       # what was there doesn't count
+    for name in ("bill.pdf", "photo.png", "big.pdf.crdownload"):
+        (dl / name).write_text("x")
+        os.utime(dl / name, (clk.t - 10, clk.t - 10))
+    got = [(r.id, [os.path.basename(f) for f in files]) for r, files in e.due(folders={"downloads": dl})]
+    assert got == [(pdfs.id, ["bill.pdf"])]
+    assert e.due(folders={"Downloads": dl}) == []                       # each file once
+    again = Engine(tmp_path / "a.json", clock=clk)
+    assert len(again.rules) == len(e.rules) and again.find("steam")[0].id == steam.id   # kept across restarts
+    assert again.find("2")[0].id == once.id and again.find("zebra") == []
+
+
+def test_automations_through_jarvis(tmp_path):
+    import os
+    import time
+    j = _jarvis(tmp_path)
+    j.config.show_details = False
+    out = j.handle("every friday at 6 pm clean up my downloads")
+    assert "every Friday at 6:00 PM" in out and "clean up your downloads" in out and "deleting" in out
+    assert j.automations.rules[0].program == "care(action=cleanup, what=downloads)"
+    asked = []
+    j.executor.confirm = lambda tier, q, items: asked.append(q) or False
+    j._run_rule(j.automations.rules[0], [])
+    assert asked and "Clear" in asked[0]                               # an automated clean-up still asks, every run
+    j.executor.confirm = lambda *a: True
+    j.handle("undo")
+    assert j.automations.rules == []
+    j.handle("open notepad every weekday at 9")
+    assert "notepad" in j.handle("list my automations").lower()
+    assert "Paused" in j.handle("pause the notepad automation") and not j.automations.rules[0].enabled
+    assert "Back on" in j.handle("resume the notepad automation") and j.automations.rules[0].enabled
+    asked = []
+    j.executor.confirm = lambda tier, q, items: asked.append(q) or True
+    assert "Deleted" in j.handle("delete the notepad automation") and asked and not j.automations.rules
+    j.handle("undo")
+    assert len(j.automations.rules) == 1                               # undo brings a deleted rule back
+    assert "couldn't tell when" in j.handle('automate(when="whenever", do="open notepad")')
+    assert "not sure what to do" in j.handle('automate(when="every day at 9", do="blorp the flibber")')
+    # a file rule moves the new file, by itself, without asking; undo puts it back
+    inbox = tmp_path / "Inbox"
+    (inbox / "Done").mkdir(parents=True)
+    j.config.folders["Inbox"] = str(inbox)
+    j.config.allowed_roots = [str(tmp_path)]
+    j.handle("when a pdf lands in inbox move it to Inbox\\Done")
+    eng = j.automations
+    eng.due(folders={"Inbox": inbox})
+    (inbox / "bill.pdf").write_text("x")
+    os.utime(inbox / "bill.pdf", (time.time() - 10,) * 2)
+    asked.clear()
+    for rule, files in eng.due(folders={"Inbox": inbox}):
+        j._run_rule(rule, files)
+    assert (inbox / "Done" / "bill.pdf").exists() and not asked         # you approved the rule: moves don't ask
+    j.handle("undo")
+    assert (inbox / "bill.pdf").exists()
+    assert "bill.pdf" in str(j.store.events_since(0)) and "history" not in j.handle("what did my automations do today")
+
+
+def test_folder_paths_and_safe_destinations(tmp_path):
+    from jarvis.dsl.grammar import parse
+    from jarvis.nlu.brain import repair_subfolder
+    from jarvis.nlu.rule_parser import rule_parse
+    j = _jarvis(tmp_path)
+    c = j.config
+    assert c.resolve_folder("documents\\PDFs") == c.resolve_folder("Documents") / "PDFs"
+    assert c.resolve_folder("Documents/PDFs/2026") == c.resolve_folder("Documents") / "PDFs" / "2026"
+    with pytest.raises(ValueError):
+        c.resolve_dest("backup-that-does-not-exist")                    # never relative to where Jarvis runs
+    assert str(rule_parse("move it to documents\\pdfs")) == 'move_files(dest="documents/pdfs", src=this)'
+    assert str(rule_parse("copy this to my backup folder")) == 'copy_files(dest="backup", src=this)'
+    fixed = repair_subfolder(parse('move_files(dest=Documents, ext=pdf, src=this)'), "move it to documents\\pdfs")
+    assert str(fixed) == 'move_files(dest="Documents\\\\pdfs", src=this)'      # the model's "pdfs" was the folder
+
+
+def test_automation_rules_and_training_data():
+    import random
+    from datagen.generate_intents import TEACHES, Ctx, gen_automations
+    from jarvis.dsl.grammar import canonical, parse
+    from jarvis.nlu.brain import slot_faithful
+    from jarvis.nlu.rule_parser import rule_parse
+    from jarvis.safety import needs_confirmation
+    cases = {"every friday at 6 pm clean up my downloads": 'automate(do="clean up my downloads", when="every friday at 6 pm")',
+             "list my automations": "automation(action=list)",
+             "pause the friday automation": 'automation(action=pause, name="friday")',
+             "delete the pdf rule": 'automation(action=delete, name="pdf")',
+             "what did my automations do today": "automation(action=history)",
+             "turn off spotify at startup": 'care(action=startup_off, name="spotify")',
+             "add task pay rent every month on the 1st": 'task(action=add, due="the 1st", every=monthly, text="pay rent")'}
+    for text, want in cases.items():
+        assert str(rule_parse(text)) == want, (text, rule_parse(text))
+    assert needs_confirmation("automation", None, {"action": "delete"})
+    assert not needs_confirmation("automation", None, {"action": "pause"}) and not needs_confirmation("automate", None, {})
+    assert "automations" in TEACHES
+    r = random.Random(2)
+    seen = set()
+    for _ in range(800):
+        prog, text, _ = gen_automations(Ctx(r, "train"))
+        p = parse(canonical(prog))
+        assert slot_faithful(p, text.replace("⁣", "")) or "⁣" in text, (text, prog)
+        seen.add(p.calls[0].action + str(p.calls[0].args.get("action", "")))
+    assert {"automate", "automationlist", "automationpause", "automationdelete", "automationrun"} <= seen

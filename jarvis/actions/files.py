@@ -93,7 +93,7 @@ def _transfer(args: dict, ctx: Ctx, dry_run: bool, copy: bool) -> ActionResult:
         name = re.sub(r'[<>:"/\\|?*]', "", str(args["new_folder"])).strip(" .") or "New folder"
         dest = check_path(src / name, ctx.config.allowed_roots)
     else:
-        dest = check_path(ctx.config.resolve_folder(str(args["dest"])), ctx.config.allowed_roots)
+        dest = check_path(ctx.config.resolve_dest(str(args["dest"])), ctx.config.allowed_roots)
     verb = "copy" if copy else "move"
     preview = [f"{f.name} -> {dest}" for f in files]
     if dry_run:

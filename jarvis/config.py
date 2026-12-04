@@ -211,10 +211,16 @@ class Config:
         return self.data_dir / "trash"
 
     def resolve_folder(self, name_or_path: str) -> Path:
-        """Map an alias like 'Downloads' (case-insensitive) or a literal path to a Path."""
+        """Map an alias like 'Downloads' (case-insensitive) or a literal path to a Path. 'Documents\\PDFs' is the
+        PDFs folder inside your Documents (phase 12)."""
         for alias, p in self.folders.items():
             if alias.lower() == str(name_or_path).lower():
                 return Path(p).expanduser()
+        m = re.match(r"^([^\\/:~]+)[\\/]+(.+)$", str(name_or_path))
+        if m:                                              # "Documents\\PDFs": a folder inside a known one
+            for alias, p in self.folders.items():
+                if alias.lower() == m.group(1).strip().lower():
+                    return Path(p).expanduser() / m.group(2).strip()
         learned = getattr(self, "learned_places", None)          # phase 43: your projects and folders by name
         if learned:
             key = re.sub(r"[\s_\-.]+", " ", str(name_or_path).lower()).strip()
@@ -222,6 +228,19 @@ class Config:
             if key in learned:
                 return Path(learned[key])
         return Path(str(name_or_path)).expanduser()
+
+    def resolve_dest(self, name: str) -> Path:
+        """Where to put files. A bare unknown name ("backup") is looked up in your home, Documents and Desktop; it is
+        never taken relative to wherever Jarvis happens to be running."""
+        p = self.resolve_folder(name)
+        if p.is_absolute():
+            return p
+        for base in (Path.home(), self.resolve_folder("Documents"), self.resolve_folder("Desktop")):
+            cand = Path(base) / p
+            if cand.is_dir():
+                return cand
+        raise ValueError(f"I don't know a folder called \"{name}\". Say a known folder (Documents, Desktop...) "
+                         f"or a full path, e.g. Documents\\{name}")
 
     @classmethod
     def load(cls, path: Path | None = None) -> "Config":

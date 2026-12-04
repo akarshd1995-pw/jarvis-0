@@ -177,6 +177,7 @@ class ScreenContext:
         self.results: list[dict] = []
         self.results_ts = 0.0
         self._cache: dict = {}
+        self.pinned: list[str] | None = None     # phase 12: an automation's new files are "this"
 
     def set_results(self, rows: list[dict], now: float | None = None) -> None:
         """Rows Jarvis just showed: [{title, path, source}]."""
@@ -199,6 +200,8 @@ class ScreenContext:
 
     def this_files(self) -> tuple[list[str], str]:
         """(paths, where they came from)."""
+        if self.pinned:
+            return list(self.pinned), "new files"
         ex = self._ex()
         if ex and ex.selected:
             return ex.selected, "selected"
@@ -214,6 +217,8 @@ class ScreenContext:
                            "then open me and ask again")
 
     def here(self) -> str:
+        if self.pinned:
+            return str(Path(self.pinned[0]).parent)
         ex = self._ex()
         if ex and ex.folder and os.path.isdir(ex.folder):
             return ex.folder

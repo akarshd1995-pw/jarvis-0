@@ -1027,7 +1027,7 @@ def gen_mood(c: Ctx):
 # What a model trained on this data has learned beyond plain actions. Jarvis reads this from the model
 # files and only uses its hand-written rules/repairs for what the model has NOT learned.
 TEACHES = ["play_modes", "copy_names", "mood", "briefing", "file_categories", "new_folder", "system_control",
-           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care"]
+           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads"]
 
 
 # ---------------------------------------------------------------- directions (routes, travel time)
@@ -1684,6 +1684,62 @@ def gen_vocab(c: Ctx):
     return "vocab(action=list)", rng.choice(VOCAB_LIST), {}
 
 
+# ---------------------------------------------------------------- automations (phase 12)
+AUTO_DO = ["clean up my downloads", "clear temp files", "open cursor", "open spotify", "open my project", "play lofi",
+           "play some lively music", "set volume to 30", "turn off wifi", "turn on bluetooth", "lock the pc",
+           "mute the sound", "take a screenshot", "show my tasks", "give me my briefing", "start a focus session",
+           "move it to documents", "move it to documents\\pdfs", "move them to the archive folder", "copy it to my backup folder",
+           "open chrome", "open youtube", "empty your trash", "check disk space", "show screen time today",
+           "open notepad and set volume to 20", "delete old installers", "close discord", "open my notes",
+           "downloads saaf karo", "cursor kholo", "music chalao", "volume kam karo", "wifi band karo", "spotify kholo"]
+AUTO_TIME = ["every friday at 6 pm", "every day at 9", "every weekday at 9:30", "every morning", "every evening at 7",
+             "every hour", "every 2 hours", "every 30 minutes", "on the 1st of every month", "every sunday",
+             "every monday at 10 am", "on fridays", "every weekend at 11", "daily at 8 pm", "tomorrow at 9",
+             "tonight at 10", "every night at 11", "har friday shaam 6 baje", "roz subah 9 baje", "har sunday",
+             "every saturday morning", "on mondays and thursdays at 8 am", "every month on the 15th"]
+AUTO_EVENT = ["when a pdf lands in downloads", "whenever i download a zip", "when a new screenshot is saved",
+              "when i open steam", "when discord opens", "when i plug in the charger", "when i unplug the charger",
+              "when the battery drops below 20%", "when i log in", "at startup", "when i'm away for 10 minutes",
+              "when i connect to home wifi", "whenever a new image lands in downloads", "jab main steam kholu"]
+AUTO_SHAPES = frames("AUTO_SHAPES", [
+    "{w} {d}", "{d} {w}", "{w}, {d}", "automate: {w} {d}", "{d}, {w}", "set up an automation: {w} {d}",
+    "{w} please {d}",                                             # 6 val_ood
+    "jarvis {w} {d}",                                             # 7 test_ood
+    "{w} {d} automatically", "create an automation: {w} {d}", "{w} then {d}", "please {d} {w}",
+    "can you {d} {w}", "jarvis, {d} {w}",
+    "new automation: {d} {w}",                                    # val_ood
+    "{d} {w} please",                                             # test_ood
+    "{w} {d} for me", "{d} for me {w}", "jarvis {d} {w}", "{w}, please {d}", "new automation: {w} {d}",
+])
+AUTO_MANAGE = {
+    "list": ["list my automations", "show my automations", "what automations do i have", "my automations",
+             "show me all rules", "automations dikhao"],
+    "history": ["what did my automations do today", "automation history", "what have my automations done this week"],
+    "pause": ["pause the {n} automation", "stop the {n} automation", "disable the {n} rule", "turn off the {n} automation"],
+    "resume": ["resume the {n} automation", "turn on the {n} automation", "unpause the {n} rule", "enable the {n} automation"],
+    "delete": ["delete the {n} automation", "remove the {n} rule", "delete my {n} automation"],
+    "run": ["run the {n} automation now", "run the {n} automation", "trigger the {n} rule"],
+}
+AUTO_NAMES = ["friday", "pdf", "cursor", "morning", "downloads", "steam", "charger", "backup", "music", "wifi", "2", "first"]
+
+
+def gen_automations(c: Ctx):
+    rng = c.rng
+    if rng.random() < 0.72:
+        from jarvis.automations import _not_a_rule
+        when, do = rng.choice(AUTO_TIME if rng.random() < 0.6 else AUTO_EVENT), rng.choice(AUTO_DO)
+        while _not_a_rule(when, do):                                       # same line the rules draw
+            when, do = rng.choice(AUTO_TIME), rng.choice(AUTO_DO)
+        text = c.T(AUTO_SHAPES).format(w=slot(when), d=slot(do))          # copied spans: kept free of typos
+        return dsl_call("automate", {"when": q(when), "do": q(do)}), text, {}
+    act = rng.choice(list(AUTO_MANAGE))
+    tpl = rng.choice(AUTO_MANAGE[act])
+    if "{n}" in tpl:
+        name = rng.choice(AUTO_NAMES)
+        return dsl_call("automation", {"action": act, "name": q(name)}), tpl.format(n=slot(name)), {}
+    return f"automation(action={act})", tpl, {}
+
+
 # ---------------------------------------------------------------- system care (phase 37)
 STARTUP_APPS = ["spotify", "discord", "steam", "onedrive", "teams", "skype", "zoom", "epic games", "slack", "dropbox",
                 "google drive", "whatsapp", "telegram", "nvidia", "logitech", "razer synapse", "adobe", "utorrent"]
@@ -1708,6 +1764,8 @@ CARE_DISK = frames("CARE_DISK", [
 ])
 CARE_DISK_HI = ["disk mein kitni jagah hai", "kitni jagah bachi hai", "storage kitna bacha hai"]
 CARE_CLEAN = {
+    "downloads": ["clean up my downloads", "clean up downloads", "tidy up my downloads", "declutter my downloads folder",
+                  "clear out the downloads", "downloads saaf karo"],
     "temp": ["clear temp files", "delete temporary files", "clean the temp folder", "remove old temp files",
              "wipe temp files", "temp files saaf karo", "get rid of temp files"],
     "installers": ["delete old installers", "remove setup files from downloads", "clear old installer files",
@@ -1907,7 +1965,7 @@ GENERATORS = [
     (gen_remind, 15), (gen_open_app, 10), (gen_open_url, 8), (gen_open_folder, 5),
     (gen_system, 7), (gen_search, 6), (gen_search_web, 8), (gen_play, 12),
     (gen_window, 6), (gen_desktop, 3), (gen_media, 5), (gen_brightness, 3), (gen_set_volume, 3), (gen_radio, 3),
-    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4),
+    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4),
 ]
 _FNS, _WEIGHTS = zip(*GENERATORS)
 

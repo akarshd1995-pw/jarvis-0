@@ -112,6 +112,13 @@ class Jarvis:
                                      eyes=config.wellbeing_eyes, stretch=config.wellbeing_stretch,
                                      winddown=config.wellbeing_winddown, enforce=config.screen_limits_enforce)
         W.CURRENT = (self.wellbeing, config)
+        # phase 12: automations
+        from . import automations as A
+        self.automations = A.Engine(config.data_dir / "automations.json")
+        A.CURRENT = (self.automations, config)
+        REGISTRY["automate"] = self._automate_action
+        REGISTRY["automation"] = self._automation_action
+        self._auto_say = None
         REGISTRY["screen_time"] = self._screen_time_action
         REGISTRY["breaks"] = self._breaks_action
         REGISTRY["focus"] = self._focus_action
@@ -242,6 +249,168 @@ class Jarvis:
         return t
 
     # ------------------------------------------------------------ phase 34: wellbeing
+    # ------------------------------------------------------------------ phase 12: automations
+    def _automate_action(self, args, ctx, dry_run: bool):
+        """Make a rule: WHEN becomes a trigger; DO is understood now, so you see exactly what will run."""
+        from . import automations as A
+        from .actions.base import ActionResult
+        from .safety import needs_confirmation
+        when, do = str(args.get("when", "")).strip(), str(args.get("do", "")).strip()
+        trig = A.parse_when(when)
+        if trig is None:
+            return ActionResult("when?", kind="automation", data={"op": "bad_when", "when": when})
+        do_text = A.it_means_the_file(do) if trig["type"] == "file" else do
+        prog, _how = self.brain.resolve(do_text)
+        bad = {"unknown", "unsupported", "automate", "automation", "undo"}
+        if prog is None or any(c.action in bad for c in prog.calls):
+            return ActionResult("what?", kind="automation", data={"op": "bad_do", "do": do})
+        asks = any(needs_confirmation(c.action, self._auto_confirm_actions(), c.args) for c in prog.calls)
+        data = {"op": "added", "when": A.describe(trig), "do": do, "program": str(prog), "asks": asks,
+                "next": A.next_run(trig, time.time()), "dry": dry_run}
+        if not dry_run:
+            rule = self.automations.add(when, do, str(prog), trig)
+            ctx.store.record(ctx.batch_id, "automation", {"op": "auto_set", "id": rule.id, "before": None})
+            data["id"] = rule.id
+            self.store.log_event("automation_added", {"id": rule.id, "when": when, "do": do})
+        return ActionResult(f"automation: {A.describe(trig)} -> {prog}", [str(prog)], kind="automation", data=data)
+
+    def _automation_action(self, args, ctx, dry_run: bool):
+        """list | pause | resume | delete | run | history"""
+        from dataclasses import asdict
+        from . import automations as A
+        from .actions.base import ActionResult
+        act, name = str(args.get("action", "list")), str(args.get("name", "") or "")
+        eng = self.automations
+        if act == "list":
+            rows = [{"n": i + 1, "what": r.do, "when": A.describe(r.trigger), "on": r.enabled,
+                     "next": r.next_at, "last": r.last_result} for i, r in enumerate(eng.rules)]
+            return ActionResult("automations", [f"{x['n']}. {x['what']} · {x['when']}{'' if x['on'] else ' (paused)'}"
+                                                for x in rows], kind="automation", data={"op": "list", "rules": rows})
+        if act == "history":
+            runs = [(ts, p) for ts, k, p in self.store.events_since(time.time() - 7 * 86400) if k == "automation_run"]
+            return ActionResult("automation runs", kind="automation", data={"op": "history", "runs": runs[-8:]})
+        hits = eng.find(name)
+        if not hits:
+            return ActionResult("no such automation", kind="automation",
+                                data={"op": "missing", "name": name, "have": [r.do for r in eng.rules][:6]})
+        everyone = name.strip().lower() in ("all", "everything", "every automation", "all automations")
+        if len(hits) > 1 and not everyone:
+            return ActionResult("which one?", [f"{r.do} · {A.describe(r.trigger)}" for r in hits], kind="automation",
+                                data={"op": "which", "options": [f"{r.do} ({A.describe(r.trigger)})" for r in hits]})
+        names = [f"{r.do} ({A.describe(r.trigger)})" for r in hits]
+        if act in ("pause", "resume"):
+            if not dry_run:
+                for r in hits:
+                    ctx.store.record(ctx.batch_id, "automation", {"op": "auto_set", "id": r.id, "before": asdict(r)})
+                    r.enabled = act == "resume"
+                    if r.enabled:
+                        r.next_at = A.next_run(r.trigger, time.time())
+                eng.save()
+            return ActionResult(f"{act} {names}", kind="automation", data={"op": act, "names": names})
+        if act == "delete":
+            if not dry_run:
+                for r in hits:
+                    ctx.store.record(ctx.batch_id, "automation", {"op": "auto_set", "id": r.id, "before": asdict(r)})
+                    eng.remove(r.id)
+            return ActionResult(f"Delete {len(hits)} automation(s)", names, kind="automation",
+                                data={"op": "delete", "names": names, "dry": dry_run})
+        if act == "run":
+            if dry_run:
+                return ActionResult(f"run {names[0]}", kind="automation", data={"op": "run", "names": names[:1]})
+            text = self._run_rule(hits[0], [], manual=True)
+            return ActionResult(text, kind="automation", data={"op": "ran", "name": names[0], "result": text})
+        raise ValueError(f"unknown automation action {act}")
+
+    def _run_rule(self, rule, files: list[str], manual: bool = False) -> str:
+        """Run one automation through the executor (so deletes still ask and undo works), log it, report it."""
+        from .dsl.grammar import parse as _parse
+        try:
+            prog = _parse(rule.program)
+        except Exception as e:
+            self.automations.finished(rule, False, f"couldn't read the rule: {e}")
+            return f"Couldn't run that automation: {e}"
+        import copy
+        from .context import ScreenContext
+        from .executor import Executor
+        main = self.executor
+        cfg = copy.copy(self.config)                   # you approved the rule: reversible moves/copies don't ask;
+        cfg.confirm_actions = self._auto_confirm_actions()       # every delete or clean-up still asks, every run
+        screen = ScreenContext()                       # its own "this": the files that arrived
+        screen.pinned = list(files) or None
+        runner = Executor(cfg, self.store, main.confirm, describe=main.describe, screen=screen)
+        try:
+            report = runner.run(prog)
+            text = self.persona.report(report)
+            ok = not report.failures
+        except Exception as e:
+            text, ok = f"Something went wrong: {e}", False
+        self.automations.finished(rule, ok, text)
+        self.store.log_event("automation_run", {"id": rule.id, "do": rule.do, "ok": ok, "result": text[:200],
+                                                "files": [os.path.basename(f) for f in files][:5], "manual": manual})
+        if not manual and self._auto_say is not None:
+            self._auto_say(rule, text, ok)
+        return text
+
+    AUTO_NO_ASK = {"move_files", "copy_files"}        # reversible (undo), and you approved the rule
+
+    def _auto_confirm_actions(self) -> list[str]:
+        return [a for a in (getattr(self.config, "confirm_actions", None) or []) if a not in self.AUTO_NO_ASK]
+
+    def start_automations(self, say=None, every_s: float = 5.0) -> threading.Thread:
+        """Watch the clock, folders, apps, power and Wi-Fi; run rules that are due. Timed rules wait for the end of
+        a focus session or a game (up to two hours), the rest run right away."""
+        from . import machine, winlayout
+        self._auto_say = say
+        waiting: list[tuple[object, list[str], float]] = []
+        cache = {"wifi": None, "wifi_at": 0.0}
+
+        def folders() -> dict:
+            out = {}
+            for r in self.automations.rules:
+                if r.trigger.get("type") == "file":
+                    n = r.trigger["folder"]
+                    out[n] = (self.config.resolve_folder("Pictures") / "Screenshots") if n == "Screenshots" \
+                        else self.config.resolve_folder(n)
+            return out
+
+        def loop():
+            while True:
+                try:
+                    eng = self.automations
+                    if any(r.enabled for r in eng.rules):
+                        now = time.time()
+                        fg = winlayout.foreground()
+                        p = machine.power()
+                        if any(r.trigger.get("type") == "wifi" for r in eng.rules) and now - cache["wifi_at"] > 60:
+                            cache["wifi"], cache["wifi_at"] = machine.wifi_ssid(), now
+                        due = eng.due(idle_s=machine.idle_seconds(), fg_exe=fg.exe if fg else "",
+                                      fg_title=fg.title if fg else "", on_battery=p.on_battery, battery=p.percent,
+                                      wifi=cache["wifi"], folders=folders())
+                        quiet = (self.focus.session is not None and self.focus.session.phase == "work") or \
+                            self.focus.gaming is not None
+                        for rule, files in due:
+                            timed = rule.trigger.get("type") in ("daily", "interval", "monthly", "once")
+                            if timed and quiet:
+                                waiting.append((rule, files, now))
+                            else:
+                                self._run_rule(rule, files)
+                        if waiting and not quiet:
+                            for rule, files, _ in waiting:
+                                self._run_rule(rule, files)
+                            waiting.clear()
+                        for item in list(waiting):
+                            if now - item[2] > 2 * 3600:
+                                waiting.remove(item)
+                                eng.finished(item[0], False, "skipped: you were in a focus session or a game")
+                        eng.save()
+                except Exception as e:
+                    log.warning("automations: %s", e)
+                time.sleep(every_s)
+
+        t = threading.Thread(target=loop, daemon=True, name="automations")
+        t.start()
+        return t
+
     def _screen_time_action(self, args, ctx, dry_run: bool):
         from .briefing import focus_minutes
         from .wellbeing import day_key
@@ -1586,6 +1755,16 @@ def main() -> None:
             if hud is not None:
                 bar.post("call", lambda: hud.set_last(text))
         watchdog.register("wellbeing", jarvis.start_wellbeing(well_say), lambda: jarvis.start_wellbeing(well_say))
+
+        def auto_say(rule, text, ok):                  # phase 12: a short note after each automation run
+            if not jarvis.notify_or_hold("toast", f"{rule.do}: {text}"):
+                return
+            from .ui import theme as UT
+            bar.post("call", lambda: Toast(bar.root, "Automation" if ok else "Automation didn't finish",
+                                           f"{rule.do}: {text}", UT.ACCENT if ok else UT.AMBER, seconds=10))
+            if hud is not None:
+                bar.post("call", lambda: hud.set_last(f"{rule.do}: {text}"))
+        watchdog.register("automations", jarvis.start_automations(auto_say), lambda: jarvis.start_automations(auto_say))
         watchdog.register("focus", jarvis.start_focus_ticker(focus_say), lambda: jarvis.start_focus_ticker(focus_say))
         watchdog.register("yield", jarvis.start_yield(yield_msg), lambda: jarvis.start_yield(yield_msg))
     watchdog.start()

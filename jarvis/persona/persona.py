@@ -210,6 +210,8 @@ class Persona:
             return self._plan_breaks(d)
         if k == "care":
             return self._plan_care(d)
+        if k == "automation":
+            return self._plan_automation(d)
         if k == "tasks":
             return self._plan_tasks(d)
         if k == "gaming":
@@ -242,6 +244,8 @@ class Persona:
             return f"confirm_window_{d['action']}", {"target": app_name(d["app"]) if d.get("app") else "the window"}
         if preview.kind == "radio":
             return f"confirm_radio_{d['state']}", {"device": "Wi-Fi" if d["kind"] == "wifi" else "Bluetooth"}
+        if preview.kind == "automation" and d.get("op") == "delete":
+            return "confirm_auto_delete", {"names": "; ".join(d["names"])}
         if preview.kind == "care" and d.get("op") == "cleanup":
             kinds = ", ".join(f"{n} {CARE_KIND[k]}" for k, n in d.get("kinds", {}).items() if n)
             return "confirm_care_cleanup", {"count": self._num(d["count"], False), "size": _size(d["bytes"]),
@@ -384,6 +388,44 @@ class Persona:
     def _mins(m: float) -> str:
         from ..focus import fmt_left
         return fmt_left(int(m * 60))
+
+    def _plan_automation(self, d: dict) -> tuple[str, dict]:
+        from ..dates import nice
+        op = d["op"]
+        if op == "added":
+            first = f" First run: {nice(d['next'], True)}." if d.get("next") else ""
+            asks = " It will still ask you before deleting anything." if d.get("asks") else ""
+            do = re.sub(r"\bmy\b", "your", re.sub(r"\bme\b", "you", d["do"]))     # "clean up MY downloads" -> your
+            return "auto_added", {"when": d["when"], "do": do, "first": first, "asks": asks}
+        if op == "bad_when":
+            return "auto_bad_when", {"when": d["when"]}
+        if op == "bad_do":
+            return "auto_bad_do", {"do": d["do"]}
+        if op == "list":
+            if not d["rules"]:
+                return "auto_none", {}
+            rows = "; ".join(f"{r['n']}. {r['what']}, {r['when']}" + ("" if r["on"] else " (paused)") for r in d["rules"])
+            return "auto_list", {"count": self._num(len(d["rules"]), False), "rules": rows}
+        if op in ("pause", "resume", "delete"):
+            return {"pause": "auto_paused", "resume": "auto_resumed", "delete": "auto_deleted"}[op], \
+                {"names": "; ".join(d["names"])}
+        if op == "missing":
+            have = "; ".join(d["have"]) or "none yet"
+            return "auto_missing", {"name": d["name"] or "that", "have": have}
+        if op == "which":
+            return "auto_which", {"options": "; ".join(d["options"])}
+        if op == "ran":
+            return "auto_ran", {"result": d["result"]}
+        if op == "run":
+            return "", {"summary": f"Run {d['names'][0]}"}
+        if op == "history":
+            if not d["runs"]:
+                return "auto_history_none", {}
+            from datetime import datetime
+            rows = "; ".join(f"{datetime.fromtimestamp(ts):%a %H:%M} {p.get('do', '')}: "
+                             f"{'ok' if p.get('ok') else 'failed'}" for ts, p in d["runs"][-5:])
+            return "auto_history", {"runs": rows}
+        return "", {"summary": "Done."}
 
     def _plan_care(self, d: dict) -> tuple[str, dict]:
         op = d["op"]

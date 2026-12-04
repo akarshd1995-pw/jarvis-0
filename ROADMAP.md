@@ -60,7 +60,7 @@ Status: ✅ done · 🔨 in progress · ⬜ planned
 ## Stage E: Acts on its own (always with your OK)
 | # | Phase | What it adds | Status |
 |---|---|---|---|
-| 12 | **Automations** | Scheduled and trigger-based rules built from the same DSL ("every Friday clean Downloads", "when a PDF arrives, move it"); previewable and undoable | ⬜ |
+| 12 | **Automations** | Scheduled and trigger-based rules built from the same DSL ("every Friday clean Downloads", "when a PDF arrives, move it"); previewable and undoable | 🔨 built: `automations.py` (when-parser: daily/weekdays/times, every N min/h, monthly, once; files arriving in a folder, app opens, charger, battery, startup, idle, Wi-Fi; Hinglish) + `automate(when, do)` (DO understood once by the brain, shown before saving) and `automation(list/pause/resume/delete/run/history)`; runs through the executor (moves/copies don't ask, deletes always do), timed rules wait for focus/games, missed runs skipped with a note, every change undoable; Settings → Automations; folder paths ("Documents\\PDFs") and safe destinations; rules + training data — run `improve.bat` |
 | 13 | **Screen understanding** | UI element detector trained on synthetic UI renders; safe step-by-step UI automation ("click Submit", "copy the error on screen") | ⬜ |
 
 ## Stage F: Voice

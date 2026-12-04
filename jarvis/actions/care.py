@@ -39,7 +39,7 @@ def _skip_temp(p: Path, temp: Path) -> bool:
 
 def candidates(ctx: Ctx, what: str, now: float) -> dict[str, list[tuple[Path, int]]]:
     out = {}
-    kinds = WHAT if what in ("all", "", None) else (what,)
+    kinds = WHAT if what in ("all", "", None) else ("installers", "duplicates") if what == "downloads" else (what,)
     if "temp" in kinds:
         temp = _temp_dir(ctx)
         out["temp"] = [(p, s) for p, s in C.temp_candidates(temp, now) if not _skip_temp(p, temp)]

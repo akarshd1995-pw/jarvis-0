@@ -21,9 +21,11 @@ log = logging.getLogger(__name__)
 
 RULES_FIRST = {"window", "desktop", "media", "brightness", "set_volume", "radio", "screenshot", "screen_record",
                "power", "training", "briefing", "maintenance", "directions",
-               "note", "find_notes", "delete_note", "workspace", "focus", "gaming", "task", "vocab", "screen_time", "breaks", "care"}
+               "note", "find_notes", "delete_note", "workspace", "focus", "gaming", "task", "vocab", "screen_time", "breaks", "care",
+               "automate", "automation"}
 # New values of an action the model already knows: rules handle them until the model learned that feature
-NEW_VALUES = {("training", "review"): "usage_review"}
+NEW_VALUES = {("training", "review"): "usage_review",
+              ("care", "cleanup"): "care_downloads"}
 PLAY_WORDS = re.compile(r"\b(play|put on|stream|start playing|chalao|chala do|bajao|lagao|sunao|play karo)\b", re.I)
 
 
@@ -77,7 +79,7 @@ def upgrade_play(prog: Program, text: str) -> Program:
 _FILLER = {"song", "songs", "video", "videos", "music", "the", "a", "an", "some", "please", "pls", "jarvis",
            "on", "in", "youtube", "spotify", "yt", "for", "me", "now", "track", "gaana", "gana", "wala", "vala",
            "chalao", "bajao", "lagao", "sunao", "karo", "do", "chala", "play", "search", "up", "look"}
-_TEXT_SLOTS = {"play_media": "query", "search_web": "query"}
+_TEXT_SLOTS = {"play_media": ("query",), "search_web": ("query",), "automate": ("when", "do")}
 
 
 def _words(s: str) -> list[str]:
@@ -90,12 +92,12 @@ def slot_faithful(prog: Program, text: str) -> bool:
     said = _words(text)
     joined = " " + " ".join(said) + " "
     for call in prog.calls:
-        key = _TEXT_SLOTS.get(call.action)
-        if not key or key not in call.args:
-            continue
-        got = _words(str(call.args[key]))
-        if not got or " " + " ".join(got) + " " not in joined:
-            return False          # not a whole-word span of the input (cut mid-word or invented)
+        for key in _TEXT_SLOTS.get(call.action, ()):
+            if key not in call.args:
+                continue
+            got = _words(str(call.args[key]))
+            if not got or " " + " ".join(got) + " " not in joined:
+                return False      # not a whole-word span of the input (cut mid-word or invented)
     return True
 
 
@@ -109,10 +111,11 @@ def extend_cut_slots(prog: Program, text: str) -> Program | None:
     said = _words(text)
     out = []
     for call in prog.calls:
-        key = _TEXT_SLOTS.get(call.action)
-        if not key or key not in call.args or slot_faithful(Program([call]), text):
+        keys = _TEXT_SLOTS.get(call.action, ())
+        if len(keys) != 1 or keys[0] not in call.args or slot_faithful(Program([call]), text):
             out.append(call)
             continue
+        key = keys[0]
         got = _words(str(call.args[key]))
         start = None
         for i in range(len(said)):
@@ -140,18 +143,42 @@ def repair_slots(prog: Program, text: str) -> Program | None:
         return None
     changed = False
     for mc, rc in zip(prog.calls, ruled.calls):
-        key = _TEXT_SLOTS.get(mc.action)
-        if not key or rc.action not in _TEXT_SLOTS or key not in mc.args or key not in rc.args:
+        if rc.action not in _TEXT_SLOTS:
             continue
-        lost = set(_words(str(rc.args[key]))) - set(_words(str(mc.args[key]))) - _FILLER
-        if lost:
-            mc.args[key] = rc.args[key]
-            changed = True
+        for key in _TEXT_SLOTS.get(mc.action, ()):
+            if key not in mc.args or key not in rc.args:
+                continue
+            lost = set(_words(str(rc.args[key]))) - set(_words(str(mc.args[key]))) - _FILLER
+            if lost:
+                mc.args[key] = rc.args[key]
+                changed = True
     return prog if changed else None
 
 
 _FILE_OPS = {"move_files", "copy_files", "delete_files", "list_files"}
 _NEW_FOLDER = re.compile(r"\b(?:in)?to (?:a |an )?new folder(?: called| named)? ['\"]?([\w .-]+?)['\"]?\s*$", re.I)
+
+
+_SUBPATH = re.compile(r"\b([A-Za-z][\w]*)[\\/]+([\w][\w .\-]*(?:[\\/]+[\w][\w .\-]*)*)", re.I)
+
+
+def repair_subfolder(prog: Program, text: str) -> Program:
+    """'move this to documents\\pdfs' -> dest Documents\\PDFs (models trained on single folders keep only
+    "Documents", and may read "pdfs" as a file kind)."""
+    m = _SUBPATH.search(text)
+    if not m:
+        return prog
+    head, tail = m.group(1), m.group(2).strip(" .")
+    for call in prog.calls:
+        if call.action not in ("move_files", "copy_files") or "dest" not in call.args:
+            continue
+        dest = str(call.args["dest"])
+        if dest.lower() == head.lower():
+            call.args["dest"] = f"{dest}\\{tail}"
+            ext = str(call.args.get("ext", "")).lower()
+            if ext and ext in tail.lower() and ext not in text.lower().replace(tail.lower(), ""):
+                del call.args["ext"]                    # "pdfs" was the folder's name, not a filter
+    return prog
 
 
 def repair_file_kind(prog: Program, text: str) -> Program:
@@ -271,6 +298,8 @@ class Brain:
             prog = repair_file_kind(prog, text)
         if not self.knows("play_modes"):
             prog = upgrade_play(prog, text)
+        if not self.knows("subfolders"):
+            prog = repair_subfolder(prog, text)
         if not self.knows("memory_filters"):
             from ..memory.query import repair as memory_repair
             prog = memory_repair(prog, text)

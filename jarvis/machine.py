@@ -350,3 +350,21 @@ def needs_setup(data_dir: Path) -> bool:
     """First run, or Jarvis's data was moved to another PC or user."""
     r = load_report(data_dir)
     return r is None or r.get("fingerprint") != fingerprint()
+
+
+# ------------------------------------------------------------------ wi-fi (phase 12: "when I join home wifi")
+def wifi_ssid() -> str | None:
+    """The Wi-Fi network you're on, or None (wired, off, or not Windows)."""
+    if not IS_WINDOWS:
+        return None
+    import subprocess
+    try:
+        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        k, _, v = line.partition(":")
+        if k.strip().lower() == "ssid" and v.strip():
+            return v.strip()
+    return None

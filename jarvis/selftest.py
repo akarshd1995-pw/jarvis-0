@@ -41,6 +41,8 @@ DRY = {
     "vocab": "vocab(action=list)",
     "screen_time": "screen_time(action=report)", "breaks": "breaks(action=status)",
     "care": "care(action=temps)",
+    "automate": 'automate(when="every friday at 6 pm", do="show my tasks")',
+    "automation": "automation(action=list)",
 }
 LIVE_ACTIONS = {"list_files", "move_files", "copy_files", "delete_files", "remind", "search_memory", "undo",
                 "open_result", "note", "find_notes", "delete_note"}
@@ -269,6 +271,30 @@ def run(log=print) -> list[Check]:
                 ok = out is None or out[0] in ("web", "cmd") or not problems(out[1])
                 return ok, f"{out} in {j.chat.stats['ms']:.0f} ms"
             check("chat model (Jarvis-LM)", chat_model)
+
+            def automations():                               # phase 12: make, run, pause, delete, undo; a file rule
+                eng = j.automations
+                inbox = root / "home" / "Inbox"
+                done_dir = inbox / "Done"
+                done_dir.mkdir(parents=True)
+                cfg.folders["Inbox"] = str(inbox)
+                steps = {"make": reply_ok('automate(when="every day at 9", do="screen time today")')[0]
+                         and len(eng.rules) == 1}
+                steps["run now"] = reply_ok('automation(action=run, name="screen time")')[0] and eng.rules[0].runs == 1
+                steps["pause"] = reply_ok('automation(action=pause, name="screen time")')[0] and not eng.rules[0].enabled
+                steps["delete"] = reply_ok('automation(action=delete, name="screen time")')[0] and not eng.rules
+                steps["undo delete"] = reply_ok("undo()")[0] and len(eng.rules) == 1
+                ok, _ = reply_ok(f'automate(when="when a pdf lands in inbox", do="move it to Inbox\\\\Done")')
+                eng.due(folders={"Inbox": inbox})                        # first look: existing files don't count
+                pdf = inbox / "bill.pdf"
+                pdf.write_bytes(b"%PDF-1.4 test")
+                os.utime(pdf, (time.time() - 10,) * 2)
+                for rule, files in eng.due(folders={"Inbox": inbox}):
+                    j._run_rule(rule, files)
+                steps["file rule"] = ok and (done_dir / "bill.pdf").exists()
+                bad = [k for k, v in steps.items() if not v]
+                return not bad, "failed: " + ", ".join(bad) if bad else ""
+            check("automations: make, run, pause, delete, undo, file rule", automations)
             # 5. everything else as a preview
             from .actions.base import Ctx
             ctx = Ctx(cfg, j.store, "selftest")

@@ -86,8 +86,8 @@ class Chip:
 
     def __init__(self, parent, text: str, command: Callable[[str], None]):
         f = T.F(T.S(10.5))
-        try:
-            w = tk.font.Font(font=f).measure(text)
+        try:                                     # measured in this window's own Tk (never a closed one)
+            w = tk.font.Font(root=parent, font=f).measure(text)
         except Exception:
             w = 7 * len(text)
         self.w, self.h = int(w) + 2 * T.S(13), T.S(30)

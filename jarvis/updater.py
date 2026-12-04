@@ -58,8 +58,15 @@ def test_version(root: Path, commit: str, progress: Callable[[str], None] = lamb
             if r.returncode != 0:
                 return False, "installing the new packages failed:\n" + (r.stderr or r.stdout).strip()[-500:]
         progress("Testing the new version before switching to it (a few minutes)...")
-        r = subprocess.run([python, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "tests"], cwd=wt, env=env,
+        r = subprocess.run([python, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider", "--tb=short", "tests"],
+                           cwd=wt, env={**env, "COLUMNS": "400"},      # error lines in full, not cut at 80 columns
                            capture_output=True, text=True, timeout=TEST_TIMEOUT, creationflags=flags)
+        try:                                                  # the whole output, for when something fails
+            (root / "checkpoints").mkdir(exist_ok=True)
+            (root / "checkpoints" / "last_update_tests.txt").write_text(
+                f"version {commit}\n\n{r.stdout}\n{r.stderr}", encoding="utf-8")
+        except OSError:
+            pass
         tail = (r.stdout or r.stderr).strip().splitlines()
         if r.returncode == 5 or "No module named pytest" in (r.stderr or ""):
             tests = "tests skipped (pytest isn't installed)"

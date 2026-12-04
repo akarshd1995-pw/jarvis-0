@@ -198,6 +198,11 @@ UNKNOWN_TEMPLATES = [  # chit-chat, questions, unclear or incomplete requests ->
     # follow-ups in a chat (once read as "open result N"): the chat model answers them
     "another one", "one more", "ek aur", "aur ek", "another please", "one more please", "more jokes", "again",
     "another joke", "tell me another", "ek aur sunao", "do it again",
+    # about Jarvis, or asking it to write: chat, not commands ("what are your limitations" once removed a
+    # screen-time limit for an app called "your")
+    "what are your limitations", "what are your limits", "what can't you do", "do you have any limits",
+    "what are your weaknesses", "what are you bad at", "any limitations", "what don't you know",
+    "write me a letter", "write a poem", "write an essay for me", "write me a story", "draft an email to my boss",
 ]
 # Clear actions Jarvis cannot do yet -> unsupported(request="...") (also inside multi-step commands)
 UNSUPPORTED_TEMPLATES = [

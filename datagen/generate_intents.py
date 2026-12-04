@@ -1810,6 +1810,11 @@ CARE_DISK = frames("CARE_DISK", [
     "all my space is gone", "almost no free space left",
 ])
 CARE_DISK_HI = ["disk mein kitni jagah hai", "kitni jagah bachi hai", "storage kitna bacha hai"]
+# "how is my PC doing" is the PC report (the self-check is maintenance: "are YOU ok"). Once read as a task list.
+CARE_PC_HEALTH = ["how is my pc doing", "how's my computer doing", "how is my laptop doing", "how is my pc health",
+                  "pc health", "check my pc health", "is my pc ok", "is my computer healthy", "how's the pc",
+                  "how is my system doing", "computer ka haal kya hai", "pc ki health kaisi hai", "how is my pc",
+                  "give me a pc health report", "how healthy is my laptop"]
 CARE_CLEAN = {
     "downloads": ["clean up my downloads", "clean up downloads", "declutter my downloads folder",
                   "clear out the downloads", "downloads saaf karo"],
@@ -1838,6 +1843,8 @@ def gen_care(c: Ctx):
     rng = c.rng
     r = rng.random()
     if r < 0.2:
+        if rng.random() < 0.3:
+            return "care(action=disk)", rng.choice(CARE_PC_HEALTH), {}
         return "care(action=disk)", (rng.choice(CARE_DISK_HI) if c.hing else c.T(CARE_DISK)), {}
     if r < 0.45:
         what = rng.choice(list(CARE_CLEAN))

@@ -3732,3 +3732,43 @@ def test_organizer_rules_and_training_data():
     progs = {canonical(gen_organize(Ctx(r, "train"))[0]) for _ in range(600)}
     for bit in ("action=sort, src=Downloads", "src=this", "action=duplicates", "action=large", "action=learn"):
         assert any(bit in p for p in progs), bit
+
+
+def test_sanity_checks_on_the_models_reading():
+    """Seen on the user's model (Dec 2026): a made-up web address, 'open nasa website' as directions, and
+    'how is my pc doing' as the completed-task list. Each now falls back to a reading that fits the words."""
+    from jarvis.dsl.grammar import parse
+    from jarvis.nlu.brain import Brain, plausible, url_faithful
+
+    class Says:
+        knows = None
+
+        def __init__(self, dsl):
+            self.dsl = dsl
+
+        def parse(self, text):
+            return parse(self.dsl), 0.9
+    assert not url_faithful("imavening", "who invented internet") and url_faithful("mail.google.com", "open gmail")
+    assert url_faithful("this", "open this link") and not url_faithful("this", "who invented internet")
+    assert not plausible(parse('directions(destination="nasa")'), "open nasa website")
+    assert plausible(parse('directions(destination="sira", origin="home")'), "how far is sira from home")
+    b = Brain()
+    for text, model_says, want in [
+            ("who invented internet", 'open_url(url="imavening")', "unknown()"),
+            ("who invented internet", "open_url(url=this)", "unknown()"),
+            ("open nasa website", 'directions(destination="nasa")', 'open_url(url="nasa")'),
+            ("how is my pc doing?", "task(action=list, when=done)", "care(action=disk)"),
+            ("show completed tasks", "task(action=list, when=done)", "task(action=list, when=done)")]:
+        b.model = Says(model_says)
+        prog, how = b.resolve(text)
+        assert str(prog) == want, (text, prog, how)
+
+
+def test_bare_site_names_open_the_official_site(monkeypatch):
+    import webbrowser
+    from jarvis.actions.system import open_url
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", lambda u, *a, **k: opened.append(u))
+    open_url({"url": "nasa"}, None, False)
+    open_url({"url": "github.com"}, None, False)
+    assert opened[0].startswith("https://duckduckgo.com/?q=%5Cnasa") and opened[1] == "https://github.com"

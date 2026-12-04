@@ -45,8 +45,11 @@ def open_app(args: dict, ctx: Ctx, dry_run: bool, index=None, browser=None) -> A
 
 
 def open_url(args: dict, ctx: Ctx, dry_run: bool) -> ActionResult:
-    url = args["url"]
-    if not url.startswith(("http://", "https://")):
+    url = str(args["url"]).strip()
+    if "." not in url and "/" not in url:          # a bare name ("nasa"): its official site, via DuckDuckGo's
+        from urllib.parse import quote_plus        # "first result" shortcut, instead of the broken https://nasa
+        url = "https://duckduckgo.com/?q=" + quote_plus("\\" + url + " official website")
+    elif not url.startswith(("http://", "https://")):
         url = "https://" + url
     if not dry_run:
         webbrowser.open(url)

@@ -514,8 +514,18 @@ URL_EN = frames("URL_EN", [
 URL_HI = ["{u} kholo", "{u} pe le chalo", "{u} open karo", "{u} wali site kholo", "zara {u} kholo"]
 
 
+BRANDS = ["nasa", "isro", "bbc", "cnn", "imdb", "spotify", "notion", "canva", "figma", "zerodha", "groww", "paytm",
+          "myntra", "nykaa", "hotstar", "jiocinema", "coursera", "udemy", "duolingo", "khan academy", "medium", "quora",
+          "pinterest", "instagram", "whatsapp web", "discord", "slack", "zoom", "dropbox", "airbnb", "booking", "uber"]
+BRAND_TPL = ["open {u} website", "go to the {u} site", "open the {u} website", "visit {u} website", "take me to the {u} site",
+             "{u} ki website kholo", "open {u} homepage"]
+
+
 def gen_open_url(c: Ctx):
     rng = c.rng
+    if rng.random() < 0.15:                       # "open nasa website": the site of a name (not directions!)
+        name = rng.choice(BRANDS) if rng.random() < 0.8 else LX.url_name(rng)
+        return f"open_url(url={q(name)})", rng.choice(BRAND_TPL).format(u=slot(name)), {}
     if rng.random() < 0.45:
         name = rng.choice(list(LX.KNOWN_SITES))
         url, surface = LX.KNOWN_SITES[name], name

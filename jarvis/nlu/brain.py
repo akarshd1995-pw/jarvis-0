@@ -86,12 +86,50 @@ def _words(s: str) -> list[str]:
     return re.findall(r"\w+", re.sub(r"(?<=\w)'s?\b", " ", s.lower()))
 
 
+_URL_NOISE = {"www", "com", "org", "net", "in", "co", "io", "ai", "app", "docs", "http", "https", "gov", "edu", "dev"}
+
+
+def url_faithful(url: str, text: str) -> bool:
+    """A web address must come from what you said: a site you named that the model was taught ("gmail" ->
+    mail.google.com) or words you actually typed. Never an address the model made up ("imavening")."""
+    from datagen.lexicon import KNOWN_SITES
+    said = " " + " ".join(_words(text)) + " "
+    u = url.lower().strip()
+    if u in ("this", "here"):                    # "open this link": only when you pointed at something
+        return bool(re.search(r"\b(?:this|that|it|here|link|page|these|yeh|ye|isko|ise)\b", text, re.I))
+    for name, site in KNOWN_SITES.items():
+        if u.rstrip("/") == site and " " + name + " " in said:
+            return True
+    core = [w for w in re.split(r"[^a-z0-9]+", re.sub(r"^https?://", "", u)) if w and w not in _URL_NOISE]
+    return bool(core) and all(" " + w in said or w in said.replace(" ", "") for w in core)
+
+
+_CUES = {   # an action the words don't hint at at all is checked against the rules (2026-12: "open nasa website" -> directions)
+    "directions": re.compile(r"\b(?:far|route|direction|directions|how long|distance|navigate|way to|reach|get to|drive|"
+                             r"travel|km|kilomet\w*|door|raasta|kitna|commute|eta|maps?)\b", re.I),
+    ("task", "list"): re.compile(r"\b(?:tasks?|to-?dos?|todo|done|finish\w*|complet\w*|pending|due|overdue|kaam|"
+                                 r"karna|plate|list|agenda|left)\b", re.I),
+}
+
+
+def plausible(prog: Program, text: str) -> bool:
+    for c in prog.calls:
+        cue = _CUES.get(c.action) or _CUES.get((c.action, str(c.args.get("action", ""))))
+        if cue is not None and not cue.search(text):
+            return False
+    return True
+
+
 def slot_faithful(prog: Program, text: str) -> bool:
     """A free-text slot must be copied from what the user typed: whole words, nothing cut off.
     Catches a model that starts copying an unfamiliar name and stops early ("super machi" -> "sup")."""
     said = _words(text)
     joined = " " + " ".join(said) + " "
+    if not plausible(prog, text):
+        return False
     for call in prog.calls:
+        if call.action == "open_url" and "url" in call.args and not url_faithful(str(call.args["url"]), text):
+            return False
         for key in _TEXT_SLOTS.get(call.action, ()):
             if key not in call.args:
                 continue
@@ -350,12 +388,14 @@ class Brain:
                     if not slot_faithful(prog, text):
                         ruled = rule_parse(text)
                         if ruled is not None and slot_faithful(ruled, text) and len(ruled.calls) >= len(prog.calls):
-                            return self._post(ruled, text), "rules (model cut the name short)"
+                            return self._post(ruled, text), "rules (model's reading didn't match your words)"
                         finished = extend_cut_slots(prog, text)        # keep the model's reading, finish the name
                         if finished is not None:
                             return self._post(finished, text), f"model {conf:.0%} + name finished"
                         if ruled is not None and slot_faithful(ruled, text):
-                            return self._post(ruled, text), "rules (model cut the name short)"
+                            return self._post(ruled, text), "rules (model's reading didn't match your words)"
+                        if any(c.action == "open_url" for c in prog.calls):     # never open a made-up address
+                            return parse("unknown()"), f"model {conf:.0%} invented a web address"
                     fixed = repair_slots(prog, text)
                     if fixed is not None:
                         return self._post(fixed, text), f"model {conf:.0%} + name check"

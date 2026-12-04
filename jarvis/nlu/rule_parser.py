@@ -527,6 +527,10 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=cleanup, what=installers)"),
     (re.compile(r"^(?:clear|clean up|delete|remove|get rid of|find) (?:the |my |all )?duplicate(?:s| files| downloads)(?: (?:in|from) (?:my )?downloads)?$", re.I),
      lambda m, t: "care(action=cleanup, what=duplicates)"),
+    (re.compile(r"^(?:how(?:'s| is) (?:my |the )?(?:pc|computer|laptop|system)(?: doing| health)?|(?:check )?(?:my )?(?:pc|computer|laptop) "
+                r"health(?: report)?|is my (?:pc|computer|laptop) (?:ok|okay|healthy|fine)|give me a (?:pc|computer) health report|"
+                r"(?:computer|pc) ka haal kya hai|pc ki health kaisi hai)\??$", re.I),
+     lambda m, t: "care(action=disk)"),
     (re.compile(r"^(?:clean up|clean|clear out|declutter) (?:my |the )?downloads(?: folder)?$"
                 r"|^downloads(?: folder)? (?:saaf karo|saaf kar do|clean karo)$", re.I),
      lambda m, t: "care(action=cleanup, what=downloads)"),
@@ -679,6 +683,9 @@ RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + ORG_RULES + CARE_RULES +
                           m.group(2))),
     (re.compile(r"^(?:open|launch|start) (?:the )?(?:website |site )?((?:https?://)?[\w\-]+\.[\w.\-/]+)$", re.I),
      lambda m, t: f'open_url(url="{m.group(1)}")'),
+    (re.compile(r"^(?:open|go to|visit|take me to) (?:the )?([a-z][\w\-]*(?: [a-z][\w\-]*)?) (?:website|site|web ?page|homepage)$"
+                r"|^([a-z][\w\-]*) (?:ki|ka) (?:website|site) (?:kholo|khol do|open karo)$", re.I),
+     lambda m, t: f'open_url(url="{(m.group(1) or m.group(2)).lower()}")'),
     (re.compile(rf"^(?:open|show) (?:my )?{_FOLDER}(?: folder)?$", re.I),
      lambda m, t: f"open_folder(path={m.group(1).capitalize()})"),
     (re.compile(r"^(?:open|launch|start) (?:the )?([\w\-]+)(?: app)?$", re.I),

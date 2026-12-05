@@ -20,6 +20,8 @@ import json
 import random
 from pathlib import Path
 
+VERSION = "2"           # bump when the documents change: train_reader.bat writes them again
+
 FIRST = ["Akash", "Priya", "Rohan", "Neha", "Arjun", "Ananya", "Vikram", "Meera", "Kabir", "Sara", "Ishaan", "Riya",
          "Aditya", "Kavya", "Siddharth", "Pooja", "Rahul", "Divya", "Karthik", "Sneha", "Manoj", "Lakshmi", "Farhan",
          "Zoya", "Joseph", "Maria", "Gurpreet", "Harpreet", "Venkat", "Anjali"]
@@ -360,16 +362,157 @@ DOCS = {
 HELD_DOCS = {"loan statement", "hotel booking"}        # whole document types the reader never trains on
 
 
+# ------------------------------------------------------------------ form layouts: any labels, any order, any style
+# Real documents name the same thing many ways ("Grand total", "Invoice value", "Amount payable"). Forms are built
+# from these label names in a random order and style, so the reader learns what a label means, not where a fixed
+# template puts it. Every fourth name and the last two styles are kept for the test documents.
+LABELS = {
+    "landlord": ["Landlord", "Owner", "Lessor", "Name of owner", "Landlord name", "Licensor", "Property owner", "Owner's name"],
+    "tenant": ["Tenant", "Lessee", "Tenant name", "Occupant", "Licensee", "Name of tenant", "Renter", "Resident"],
+    "address": ["Property", "Premises", "Address", "Flat address", "Property address", "Location of premises",
+                "Schedule property", "Rented house"],
+    "rent": ["Monthly rent", "Rent", "Rent per month", "Rent amount", "Monthly rental", "License fee per month",
+             "Rent payable", "Monthly charges"],
+    "due": ["Rent due", "Due date", "Payable by", "Payment due", "Rent to be paid by", "Pay before", "Due on", "Payment date"],
+    "deposit": ["Security deposit", "Deposit", "Refundable deposit", "Advance", "Security amount", "Caution deposit",
+                "Deposit paid", "Interest-free deposit"],
+    "start": ["Start date", "Commencement", "Effective from", "Agreement date", "From", "Lease start", "Begins on", "Valid from"],
+    "duration": ["Term", "Duration", "Period", "Lease term", "Tenure", "Valid for", "Agreement period", "Lock-in and term"],
+    "notice": ["Notice period", "Notice", "Termination notice", "Notice to vacate", "Prior notice", "Exit notice",
+               "Notice required", "Vacating notice"],
+    "late_fee": ["Late fee", "Late payment fee", "Penalty", "Delay charges", "Late charges", "Fine for late payment",
+                 "Overdue fee", "Late penalty"],
+    "consumer": ["Consumer number", "Consumer no", "Account number", "Customer ID", "Consumer ID", "Connection no",
+                 "Service number", "RR number"],
+    "bill_date": ["Bill date", "Billing date", "Issued on", "Date of issue", "Bill generated", "Statement date",
+                  "Invoice date", "Reading date"],
+    "due_date": ["Due date", "Pay by", "Last date", "Payment due", "Due on", "Pay before", "Last date to pay", "Due by"],
+    "amount": ["Amount payable", "Total due", "Bill amount", "Net amount", "Amount", "Total payable", "Current bill",
+               "Amount due"],
+    "units": ["Units consumed", "Consumption", "Units", "Energy used", "kWh used", "Units billed", "Usage", "Total units"],
+    "surcharge": ["Late surcharge", "Late payment surcharge", "Delay charges", "Penalty", "Surcharge", "Late fee",
+                  "Overdue charges", "Fine"],
+    "name": ["Name", "Customer", "Consumer name", "Account holder", "Employee", "Candidate", "Holder", "Billed to"],
+    "company": ["Company", "Employer", "Organisation", "Firm", "Issued by", "From", "Entity", "Business"],
+    "role": ["Designation", "Position", "Role", "Job title", "Post", "Title", "Offered role", "Grade and role"],
+    "joining": ["Joining date", "Date of joining", "Start date", "Reporting date", "Joining on", "Employment begins",
+                "Commencement", "DOJ"],
+    "ctc": ["CTC", "Annual CTC", "Cost to company", "Salary", "Gross annual package", "Total compensation",
+            "Annual salary", "Package"],
+    "probation": ["Probation", "Probation period", "Probationary period", "Trial period", "Confirmation after",
+                  "On probation for", "Probation term", "Initial probation"],
+    "location": ["Location", "Work location", "Place of work", "Base location", "Office", "City", "Posting", "Work city"],
+    "manager": ["Reporting manager", "Manager", "Reports to", "Supervisor", "Line manager", "Reporting to", "Team lead",
+                "Report to"],
+    "merchant": ["Sold by", "Seller", "Merchant", "Store", "Vendor", "Shop", "Retailer", "From"],
+    "order_id": ["Order ID", "Order number", "Order no", "Invoice number", "Order #", "Reference", "Invoice no", "Txn ID"],
+    "order_date": ["Order date", "Ordered on", "Date", "Purchase date", "Order placed", "Invoice date", "Bought on",
+                   "Date of order"],
+    "item": ["Item", "Product", "Description", "Article", "Item name", "Goods", "Particulars", "Product name"],
+    "total": ["Grand total", "Total", "Amount paid", "Invoice value", "Order total", "Total amount", "Amount charged",
+              "Net payable"],
+    "payment": ["Payment mode", "Paid by", "Payment method", "Payment", "Mode of payment", "Paid via", "Method",
+                "Payment type"],
+    "delivery": ["Delivered on", "Delivery date", "Delivered", "Received on", "Date of delivery", "Arrived on",
+                 "Delivery", "Handed over on"],
+    "insurer": ["Insurer", "Insurance company", "Provider", "Issued by", "Company", "Underwriter", "Insured by", "Carrier"],
+    "policy_no": ["Policy number", "Policy no", "Policy ID", "Certificate no", "Policy #", "Policy ref", "Contract no",
+                  "Member ID"],
+    "holder": ["Policy holder", "Insured", "Proposer", "Insured person", "Name of insured", "Holder", "Member", "Customer"],
+    "sum": ["Sum insured", "Cover amount", "Coverage", "Sum assured", "Cover", "Insured amount", "Total cover", "Limit"],
+    "premium": ["Premium", "Annual premium", "Premium paid", "Premium amount", "Yearly premium", "Total premium",
+                "Premium payable", "Cost"],
+    "expiry": ["Expiry date", "Valid till", "Expires on", "Policy end date", "Valid until", "Renewal due", "Expiry",
+               "Cover ends"],
+    "nominee": ["Nominee", "Nominee name", "Beneficiary", "Nominated person", "Nominee details", "Claimant",
+                "Successor", "Nominee (relation)"],
+    "airline": ["Airline", "Carrier", "Operated by", "Flight by", "Airline name", "Operator", "Carrier name", "Airways"],
+    "flight": ["Flight", "Flight number", "Flight no", "Flight #", "Service", "Flight code", "Flight ID", "Flight details"],
+    "pnr": ["PNR", "Booking reference", "PNR number", "Booking ID", "Confirmation code", "Reference", "Booking ref",
+            "Record locator"],
+    "from_city": ["From", "Origin", "Departure city", "Leaving from", "Boarding at", "Source", "Departs from", "Start"],
+    "to_city": ["To", "Destination", "Arrival city", "Going to", "Arriving at", "Drop", "Arrives at", "End"],
+    "date": ["Date", "Travel date", "Date of journey", "Journey date", "Departure date", "On", "Flight date", "Trip date"],
+    "time": ["Departure", "Departure time", "Departs", "Time", "Leaves at", "Scheduled departure", "STD", "Boarding time"],
+    "seat": ["Seat", "Seat number", "Seat no", "Assigned seat", "Seat #", "Your seat", "Seat allotted", "Seating"],
+    "terminal": ["Terminal", "Departure terminal", "Gate area", "From terminal", "Terminal no", "Check-in at",
+                 "Terminal building", "Depart from"],
+    "passenger": ["Passenger", "Name", "Traveller", "Guest", "Passenger name", "Traveler", "Pax", "Name of passenger"],
+    "train": ["Train", "Train number", "Train no", "Train name", "Service", "Train #", "Train no and name", "Train details"],
+    "coach": ["Coach / berth", "Berth", "Coach", "Seat / berth", "Allotted berth", "Coach and seat", "Current status",
+              "Booking status"],
+    "month": ["Pay period", "Month", "Salary month", "For the month of", "Payslip for", "Period", "Pay month", "Month of"],
+    "gross": ["Gross earnings", "Gross", "Gross salary", "Total earnings", "Gross pay", "Earnings", "Total gross",
+              "Gross amount"],
+    "net": ["Net pay", "Take home", "Net salary", "Net amount", "Amount credited", "Net payable", "In hand", "Net earnings"],
+    "pf": ["PF", "Provident fund", "PF deduction", "EPF", "PF contribution", "Employee PF", "Provident fund deduction",
+           "EPF deducted"],
+    "emp_id": ["Employee ID", "Emp ID", "Employee code", "Staff ID", "Emp no", "Employee number", "ID", "Personnel no"],
+    "brand": ["Brand", "Make", "Manufacturer", "Company", "Made by", "Brand name", "OEM", "Maker"],
+    "product": ["Product", "Item", "Appliance", "Device", "Model name", "Product type", "Unit", "Equipment"],
+    "model": ["Model", "Model no", "Model number", "Model #", "Variant", "Model code", "Type", "Product code"],
+    "purchase": ["Purchase date", "Date of purchase", "Bought on", "Invoice date", "Purchased on", "Sale date",
+                 "Date of sale", "Purchase"],
+    "period": ["Warranty", "Warranty period", "Coverage", "Guarantee", "Warranty term", "Valid for", "Warranty duration",
+               "Covered for"],
+    "serial": ["Serial number", "Serial no", "S/N", "Serial", "IMEI / serial", "Unit serial", "SN", "Serial #"],
+    "service": ["Service helpline", "Customer care", "Service number", "Helpline", "Support", "Call us", "Toll free",
+                "Service centre"],
+    "emi": ["EMI", "Monthly EMI", "Instalment", "Monthly instalment", "EMI amount", "Installment", "Monthly payment",
+            "EMI due"],
+    "next": ["Next EMI", "Next due date", "Next instalment", "Due on", "Next payment", "Upcoming EMI", "Next debit",
+             "Next due"],
+    "rate": ["Interest rate", "Rate", "ROI", "Rate of interest", "Interest", "Annual rate", "Applicable rate", "Rate p.a."],
+    "tenure": ["Tenure", "Loan tenure", "Term", "Duration", "Repayment period", "Loan term", "Period", "Months"],
+    "account": ["Loan account", "Account number", "Loan no", "Account", "Loan ID", "A/c no", "Loan account no",
+                "Reference no"],
+    "hotel": ["Hotel", "Property", "Stay at", "Hotel name", "Accommodation", "Resort", "Venue", "Lodging"],
+    "checkin": ["Check-in", "Check in", "Arrival", "Check-in date", "Arriving", "From", "Arrival date", "Stay from"],
+    "checkout": ["Check-out", "Check out", "Departure", "Check-out date", "Leaving", "To", "Departure date", "Stay until"],
+    "booking": ["Booking ID", "Confirmation no", "Reservation no", "Booking ref", "Reference", "Booking number",
+                "Confirmation", "Reservation ID"],
+    "guests": ["Guests", "Occupancy", "No. of guests", "Persons", "Adults", "Guest count", "Pax", "Rooms and guests"],
+    "city": ["City", "Location", "Destination", "Place", "Town", "Area", "City / town", "Where"],
+}
+STYLES = ["lines", "colon_lines", "pipes", "dashes", "table", "sentences", "spaced", "bullets"]
+
+
+def form_text(rng: random.Random, kind: str, v: dict, split: str) -> str:
+    test = split == "test"
+    styles = STYLES[-2:] if test else STYLES[:-2]
+    style = rng.choice(styles)
+    fields = [k for k, x in v.items() if x is not None]
+    rng.shuffle(fields)
+    parts = []
+    for k in fields:
+        names = LABELS.get(k, [k.replace("_", " ").title()])
+        names = [n for i, n in enumerate(names) if (i % 4 == 3) == test] or names
+        lab = rng.choice(names)
+        lab = lab.upper() if rng.random() < 0.15 else lab
+        val = v[k]
+        parts.append({"lines": f"{lab}: {val}", "colon_lines": f"{lab} : {val}", "pipes": f"{lab} {val}",
+                      "dashes": f"{lab} - {val}", "table": f"{lab}\t{val}", "sentences": f"{lab} is {val}.",
+                      "spaced": f"{lab}    {val}", "bullets": f"* {lab}: {val}"}[style])
+    head = rng.choice([kind.upper(), kind.title(), f"{kind.title()} details", "Summary", ""])
+    sep = {"pipes": " | ", "sentences": " "}.get(style, "\n" if rng.random() < 0.7 else ". ")
+    body = sep.join(parts)
+    filler = " ".join(rng.sample(FILLER, rng.randint(0, 2)))
+    return "\n".join(x for x in (head, body, filler) if x).strip()
+
+
 def make_doc(rng: random.Random, kind: str, split: str) -> tuple[str, str, dict]:
     spec = DOCS[kind]
     v = spec["fields"](rng)
     layouts = spec["layouts"]
-    pool = [t for i, t in enumerate(layouts) if (i % 4 == 3) == (split == "test")] or layouts
-    tpl = rng.choice(pool)
-    extras = {k: f(v) for k, f in spec["extra"].items()}
-    filler = lambda: " ".join(rng.sample(FILLER, rng.randint(0, 2)))         # noqa: E731
-    text = tpl.format(**{k: (x if x is not None else "") for k, x in v.items()}, **extras, f=filler())
-    text = " ".join(text.replace("{f}", "").split()) if rng.random() < 0.7 else text.strip()
+    if rng.random() < 0.5:                                       # a form built from label names
+        text = form_text(rng, kind, v, split)
+    else:                                                        # a written layout
+        pool = [t for i, t in enumerate(layouts) if (i % 4 == 3) == (split == "test")] or layouts
+        tpl = rng.choice(pool)
+        extras = {k: f(v) for k, f in spec["extra"].items()}
+        filler = lambda: " ".join(rng.sample(FILLER, rng.randint(0, 2)))         # noqa: E731
+        text = tpl.format(**{k: (x if x is not None else "") for k, x in v.items()}, **extras, f=filler())
+        text = " ".join(text.replace("{f}", "").split()) if rng.random() < 0.7 else text.strip()
     title = rng.choice(spec["titles"]).format(y=rng.choice([2024, 2025, 2026]), mon=rng.choice(MONTHS)[:3],
                                               city=rng.choice(CITIES), company=v.get("company", "company"),
                                               merchant=v.get("merchant", "shop"), n=rng.randint(100, 9999),

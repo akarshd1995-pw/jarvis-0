@@ -36,6 +36,26 @@ def norm(s: str) -> str:
     return " ".join(s.split()).strip(" .,:;-")
 
 
+def snap(answer: str, passages: list[str], at: float = 0.9) -> tuple[int, str] | None:
+    """When the reader's answer is a slightly mis-copied piece of a passage (a dropped comma, one wrong letter),
+    the passage's own words for it: (passage index, those words). Only very close matches; what is shown is
+    always the document's text, never the reader's."""
+    import difflib
+    a = answer.split()
+    if not a:
+        return None
+    best = (0.0, None, "")
+    for i, p in enumerate(passages):
+        w = p.split()
+        for n in {len(a) - 1, len(a), len(a) + 1} - {0}:
+            for j in range(0, max(0, len(w) - n) + 1):
+                span = " ".join(w[j:j + n]).strip(" .,;:")
+                r = difflib.SequenceMatcher(None, norm(answer), norm(span)).ratio()
+                if r > best[0]:
+                    best = (r, i, span)
+    return (best[1], best[2]) if best[1] is not None and best[0] >= at else None
+
+
 def found_in(answer: str, passages: list[str]) -> int | None:
     """Index of the passage that holds the answer word for word (case and spacing aside), or None."""
     a = norm(answer)

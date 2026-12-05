@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .nlg.readfmt import MAX_PASSAGE_CHARS, NONE, encode_reading, found_in
+from .nlg.readfmt import MAX_PASSAGE_CHARS, NONE, encode_reading, found_in, snap
 
 log = logging.getLogger(__name__)
 _STOP = set("""a an the is are was were be been my me i you your our of in on at to for from with about by and or
@@ -200,8 +200,12 @@ class Reader:
                 return None
             i = found_in(text, [p.text for p in passages])
             if i is None:                                   # never show an answer the documents don't contain
-                self.stats["unverified"] += 1
-                return None
+                near = snap(text, [p.text for p in passages])
+                if near is None:
+                    self.stats["unverified"] += 1
+                    return None
+                i, text = near                              # its words, as the document has them
+                self.stats["snapped"] = self.stats.get("snapped", 0) + 1
             self.stats["answers"] += 1
             return text, passages[i], round(math.exp(lp), 3)
         finally:

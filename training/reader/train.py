@@ -45,7 +45,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-squad", action="store_true")
     ap.add_argument("--tokenizer", type=Path, default=Path("checkpoints/lm_tokenizer.json"))
     ap.add_argument("--out", type=Path, default=Path("checkpoints/lm_reader.pt"))
-    ap.add_argument("--steps", type=int, default=6000)
+    ap.add_argument("--steps", type=int, default=12000)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-4)
@@ -55,10 +55,13 @@ def main(argv=None) -> int:
     folder = args.out.parent
     state = State(folder / "reader_state.json")
     tok = BPETokenizer.load(args.tokenizer)
-    if not (args.docs / "train.jsonl").exists():
+    from datagen.generate_docs_qa import VERSION
+    stamp = args.docs / "version.txt"
+    if not (args.docs / "train.jsonl").exists() or not stamp.exists() or stamp.read_text().strip() != VERSION:
         log("writing practice documents...")
         from datagen import generate_docs_qa
         generate_docs_qa.main(["--n", str(args.n_docs), "--out", str(args.docs)])
+        stamp.write_text(VERSION)
     rows = [json.loads(line) for line in open(args.docs / "train.jsonl", encoding="utf-8")]
     squad_dev = None
     if not args.no_squad:
@@ -131,6 +134,8 @@ def main(argv=None) -> int:
     for s in samples:
         print(s)
     print(f"best score = {res['exact']:.3f}", flush=True)
+    log(f"new document types {res['exact_new_types']:.0%}, new layouts {res['exact_new_layouts']:.0%}; "
+        f"misses: {res['misses']}; near-misses fixed from the document's words: {res['snapped']}")
     log(f"exact {res['exact']:.0%} (bar {BAR['exact']:.0%})  abstains when it should {res['abstain']:.0%} "
         f"(bar {BAR['abstain']:.0%})  answered when it shouldn't {res['false']:.0%} (max {BAR['false_max']:.0%})"
         + (f"  SQuAD exact {res['squad_exact']:.0%}" if res["squad_exact"] is not None else ""))

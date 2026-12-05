@@ -31,14 +31,26 @@ def grade(folder: Path, docs_test: Path, squad_dev: Path | None = None, n: int =
         sq = examples(squad_dev, seed=seed)
         random.Random(seed).shuffle(sq)
         rows += [dict(r, kind="squad") for r in sq[:n_squad]]
+    from datagen.generate_docs_qa import HELD_DOCS
     stats = {"docs": [0, 0, 0.0], "squad": [0, 0, 0.0]}           # answerable: n, exact, f1
+    split = {"new_types": [0, 0], "new_layouts": [0, 0]}         # documents never trained on: n, exact
+    why = {"said_not_here": 0, "not_in_document": 0, "wrong_words": 0}   # how answerable questions were missed
     abst, abst_n, false = 0, 0, 0
     samples = []
     for r in rows:
         ps = [Passage(t, "", x, None, 1.0) for t, x in r["passages"]]
+        before = dict(reader.stats)
         got = reader.answer(r["question"], ps)
         said = got[0] if got else None
         group = "squad" if r.get("kind") == "squad" else "docs"
+        if r["answer"] is not None and group == "docs":
+            right = said is not None and norm(said) == norm(r["answer"])
+            g = split["new_types" if r.get("kind") in HELD_DOCS else "new_layouts"]
+            g[0] += 1
+            g[1] += right
+            if not right:
+                why["said_not_here" if reader.stats["none"] > before.get("none", 0) else
+                    "not_in_document" if reader.stats["unverified"] > before.get("unverified", 0) else "wrong_words"] += 1
         if r["answer"] is None:
             abst_n += 1
             abst += said is None
@@ -54,7 +66,10 @@ def grade(folder: Path, docs_test: Path, squad_dev: Path | None = None, n: int =
     res = {"exact": round(d[1] / max(1, d[0]), 3), "f1": round(d[2] / max(1, d[0]), 3),
            "abstain": round(abst / max(1, abst_n), 3), "false": round(false / max(1, abst_n), 3),
            "squad_exact": round(q[1] / q[0], 3) if q[0] else None, "squad_f1": round(q[2] / q[0], 3) if q[0] else None,
-           "graded": len(rows), "ms_per_answer": reader.stats["ms"]}
+           "graded": len(rows), "ms_per_answer": reader.stats["ms"],
+           "exact_new_types": round(split["new_types"][1] / max(1, split["new_types"][0]), 3),
+           "exact_new_layouts": round(split["new_layouts"][1] / max(1, split["new_layouts"][0]), 3),
+           "misses": why, "snapped": reader.stats.get("snapped", 0)}
     res["ready"] = res["exact"] >= BAR["exact"] and res["abstain"] >= BAR["abstain"] and res["false"] <= BAR["false_max"]
     return res, samples
 

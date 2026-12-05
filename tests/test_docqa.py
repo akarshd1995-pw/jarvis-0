@@ -69,6 +69,9 @@ def test_reading_format_masks_only_the_answer_and_answers_must_be_in_the_text():
     assert found_in("Rs. 19,000", ["The rent of Rs. 18,000 shall"]) is None
     assert found_in("2026-11-22", ["Delivered on 2026-11-22. Thanks"]) == 0
     assert norm("\u20b918,000/-") == "rs 18,000" and f1("the 5th of every month", "5th of every month") > 0.8
+    from jarvis.nlg.readfmt import snap
+    assert snap("Rs 57300", ["Total Rs 57,300 for 2 guests"]) == (0, "Rs 57,300")      # its words, not the reader's
+    assert snap("Rs 99", ["Total Rs 57,300"]) is None
 
 
 def test_reader_never_shows_an_answer_the_document_lacks(tmp_path):
@@ -108,6 +111,12 @@ def test_practice_documents_are_word_for_word_and_hold_things_out(tmp_path):
     assert not generate_docs_qa.HELD_DOCS & train_kinds                # whole document types never trained on
     assert generate_docs_qa.HELD_DOCS & {r["kind"] for r in rows["test"]}
     assert any(" kitna " in r["question"] or " kab " in r["question"] for r in rows["train"])   # Hinglish
+    import random as _r
+    labels = {generate_docs_qa.form_text(_r.Random(i), "invoice", {"total": "Rs 5"}, "train").split("\n")[-1].split(":")[0]
+              for i in range(200)}
+    test_labels = {generate_docs_qa.form_text(_r.Random(i), "invoice", {"total": "Rs 5"}, "test").split("\n")[-1]
+                   for i in range(200)}
+    assert not any(t.startswith(("Invoice value", "INVOICE VALUE", "Net payable")) for t in labels)   # kept for testing
 
 
 def test_squad_windows_keep_the_answer_whole(tmp_path):
@@ -218,6 +227,7 @@ def test_reader_training_smoke(tmp_path, monkeypatch):
     from training.reader import train
     monkeypatch.setattr(train, "wait_if_paused", lambda: None)
     generate_docs_qa.main(["--n", "300", "--out", str(tmp_path / "docqa")])
+    (tmp_path / "docqa" / "version.txt").write_text(generate_docs_qa.VERSION)
     texts = [p[1] for x in open(tmp_path / "docqa" / "train.jsonl", encoding="utf-8")
              for p in json.loads(x)["passages"]][:300]
     tok = BPETokenizer.train(texts + ["Q: A: D: [none]"] * 5, 800, verbose=False)

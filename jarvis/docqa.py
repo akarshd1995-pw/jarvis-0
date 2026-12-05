@@ -86,7 +86,7 @@ def _which(word: str, keys: list[str]) -> tuple[int, float]:
 
 
 _NUMBERISH = re.compile(r"\b(?:how much|how many|how long|amount|price|cost|total|kitna|kitni|kitne|number|when|date|"
-                        r"deadline|due|expire|expiry|until|kab|time|pnr|id)\b", re.I)
+                        r"deadline|due|expire|expiry|until|kab|time|pnr|id|old|age|year|years|pin|pincode|code)\b", re.I)
 _DUE_WORDS = re.compile(r"\b(?:due|before|by the|payable|deadline|last date|pay by|on or before)\b", re.I)
 
 
@@ -263,6 +263,7 @@ def excerpt(question: str, text: str, chars: int = 260, title: str = "") -> str:
     named = set(re.findall(r"[a-z0-9]+", title.lower()))
     weight = {k: (0.2 if k in named else 1.0) for k in keys}
     number, due = _wants_number(question), bool(re.search(r"\b(?:due|deadline|last date|by when|kab tak)\b", question, re.I))
+    when = bool(re.search(r"\b(?:when|date|dated|kab)\b", question, re.I))
     parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", _PAGE.sub("", text)) if s.strip()]
     if not parts:
         return ""
@@ -276,12 +277,20 @@ def excerpt(question: str, text: str, chars: int = 260, title: str = "") -> str:
             got += 0.8
         if due and _DUE_WORDS.search(sent):
             got += 0.8
+        if when and re.search(r"\b(?:date|dated)\b", sent, re.I):
+            got += 1.0
         return got
 
     scored = [(score(s), -i, s) for i, s in enumerate(parts)]
     best = max(scored)
     i = -best[1]
     out = parts[i]
+    if len(out) > chars:                     # PDF text that runs on without full stops: the few words around the match
+        w = out.split()
+        size = 16
+        windows = [(score(" ".join(w[k:k + size])) - 0.002 * k, -k) for k in range(0, max(1, len(w) - size + 1))]
+        k = -max(windows)[1]
+        return ("..." if k else "") + " ".join(w[k:k + size]) + ("..." if k + size < len(w) else "")
     if len(out) < chars // 2 and i + 1 < len(parts):
         out += " " + parts[i + 1]
     return out if len(out) <= chars else out[:chars].rsplit(" ", 1)[0] + "..."

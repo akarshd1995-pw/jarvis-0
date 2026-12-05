@@ -18,9 +18,10 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 from pathlib import Path
 
-VERSION = "2"           # bump when the documents change: train_reader.bat writes them again
+VERSION = "3"           # bump when the documents change: train_reader.bat writes them again
 
 FIRST = ["Akash", "Priya", "Rohan", "Neha", "Arjun", "Ananya", "Vikram", "Meera", "Kabir", "Sara", "Ishaan", "Riya",
          "Aditya", "Kavya", "Siddharth", "Pooja", "Rahul", "Divya", "Karthik", "Sneha", "Manoj", "Lakshmi", "Farhan",
@@ -359,6 +360,88 @@ DOCS = {
             "booking": ["what's the hotel booking id", "booking id kya hai"],
             "total": ["how much is the hotel stay", "hotel ka total kitna hai", "what did the booking cost"]}},
 }
+
+UNIS = ["PES University", "RV College of Engineering", "IIT Madras", "BITS Pilani", "NIT Trichy", "Christ University",
+        "Manipal Institute of Technology", "VIT Vellore", "Delhi University", "Anna University", "IISc Bangalore"]
+DEGREES = ["B.Tech in Computer Science", "B.E. in Electronics", "M.Tech in Data Science", "BCA", "MBA", "B.Sc in Physics",
+           "B.Com", "M.Sc in Mathematics"]
+SKILLS = ["Python, SQL, React", "C++, Java, Docker", "PyTorch, NLP, FastAPI", "Excel, Tableau, SQL", "Go, Kubernetes, AWS",
+          "Figma, UX research", "Rust, WebAssembly"]
+LANGS = ["Telugu", "Hindi", "Kannada", "Tamil", "Marathi", "Bengali", "Malayalam", "Gujarati", "Sanskrit", "English"]
+ORGS = ["The Central Head Office", "The Branch Manager", "The Principal", "The Registrar", "The Secretary", "The Commissioner",
+        "The Editor", "The HR Manager", "The Station Master"]
+EVENTS = ["Smart India Hackathon", "Epsilon Hackathon", "Google DeepMind Hackathon", "Inter-college Quiz", "ACM ICPC Regionals",
+          "State Science Fair", "Startup Pitch Day"]
+PLACES = ["1st Place", "2nd Place", "3rd Place", "Top 10", "Winner", "Runner-up", "Top 20"]
+DOCS.update({
+    "letter": {
+        "titles": ["letter_{y}.pdf", "Letter to {city}.pdf", "request letter.pdf", "{city}_letter_English.pdf"],
+        "fields": lambda r: {"sender": person(r) if r.random() < 0.5 else f"{r.choice('ABCDKMNPRSTV')}. {person(r)}",
+                             "age": f"{r.randint(18, 95)} years", "address": f"{r.choice(['A', 'B', 'C', 'D'])}-{r.randint(101, 1204)}, "
+                             f"{r.choice(STREETS)}, {r.choice(CITIES)} - {r.randint(110001, 695999)}",
+                             "pin": str(r.randint(110001, 695999)), "date": date(r), "recipient": r.choice(ORGS),
+                             "subject": r.choice(["Request for leave", "Submission of documents", "Change of address",
+                                                  "Request for refund", "Submission of books", "Complaint about delay",
+                                                  "Request for certificate", "Thanks for your support"]),
+                             "language": r.choice(LANGS), "visit": date(r), "relation": r.choice(["grandson", "daughter", "son",
+                                                                                                "nephew", "friend", "neighbour"])},
+        "layouts": [
+            "From: {sender} Age: {age} {address} Date: {date} To: {recipient} {city_pin} Subject: {subject} Respected Sir, "
+            "I, {sender}, aged {age}, humbly wish to inform you that I have written the enclosed pages in {language}. "
+            "Earlier, my {relation} visited your office on {visit}. {f} Yours faithfully, {sender}",
+            "Date: {date}\nTo,\n{recipient}\n{city_pin}\nSubject: {subject}\nDear Sir/Madam,\nI am {sender}, {age} old, "
+            "residing at {address}. The documents are written in {language}. My {relation} came on {visit}. {f}\nRegards,\n{sender}",
+            "{sender} ({age}) writes on {date} to {recipient} regarding \"{subject}\". Address: {address}. {f} The papers are "
+            "in {language}; my {relation} delivered some of them on {visit}.",
+            "LETTER. Sender {sender}, age {age}. Written on {date}. Addressed to {recipient}, {city_pin}. Re: {subject}. "
+            "Language of the enclosed books: {language}. Previous visit by {relation}: {visit}. {f}"],
+        "extra": {"city_pin": lambda v: f"India - {v['pin']}"},
+        "questions": {
+            "age": ["how old is {sender}", "what is the age of {sender}", "how old is the sender", "what age is mentioned",
+                    "umar kitni hai", "how old is the writer", "sender ki age kya hai", "how old was {sender}"],
+            "sender": ["who wrote the letter", "who is the sender", "letter kisne likha", "who signed the letter",
+                       "whose letter is this", "from whom is the letter"],
+            "date": ["when was the letter written", "what is the date of the letter", "letter kab likha", "what date is on the letter",
+                     "on which date was it sent", "when is the letter dated"],
+            "pin": ["what is the pin code", "what's the pincode of the office", "pin code kya hai", "what is the postal code"],
+            "recipient": ["who is the letter addressed to", "to whom is it written", "letter kisko hai", "who will receive the letter"],
+            "subject": ["what is the subject", "what is the letter about", "subject kya hai", "why was the letter written"],
+            "language": ["which language is it written in", "in which language are the pages", "kis bhasha mein hai",
+                         "what language are the books in"],
+            "visit": ["when did the {relation} visit", "when was the earlier visit", "visit kab hua tha"]}},
+    "resume": {
+        "titles": ["{name}_Resume.pdf", "resume.pdf", "CV_{y}.pdf", "{name} CV.pdf"],
+        "fields": lambda r: {"name": person(r), "uni": r.choice(UNIS), "degree": r.choice(DEGREES),
+                             "grad": f"{r.choice(MONTHS)[:3]} {r.randint(2024, 2029)}", "skills": r.choice(SKILLS),
+                             "project": r.choice(["Kairos", "Kokoro", "Veritas", "Atlas", "Nimbus", "Orion", "Sentinel", "Pulse"]),
+                             "metric": f"{r.randint(100, 9000)} {r.choice(['tests', 'users', 'evaluations', 'customers', 'ms p50 latency'])}",
+                             "award": r.choice(PLACES), "event": r.choice(EVENTS), "city": r.choice(CITIES),
+                             "company": r.choice(COMPANIES) if r.random() < 0.6 else None},
+        "layouts": [
+            "{NAME} SUMMARY Final-year student building software. EDUCATION {uni}, {city}, India {grad} {degree} SKILLS "
+            "Languages: {skills} PROJECTS {project} | Platform GitHub Built a system validated with {metric}. {award}, {event}. "
+            "{intern}{f}",
+            "{name}\nEducation: {degree}, {uni} (graduating {grad})\nSkills: {skills}\nProject: {project} - reached {metric}\n"
+            "Achievement: {award} at {event}\n{intern_line}{f}",
+            "Curriculum Vitae of {name}. Studying {degree} at {uni}, expected {grad}. Key skills are {skills}. Built {project}, "
+            "which reached {metric}. Won {award} in the {event}. {intern}",
+            "RESUME | {name} | {uni} | {degree} | Graduation {grad} | Skills {skills} | {project}: {metric} | {event}: {award} | {intern}{f}"],
+        "extra": {"NAME": lambda v: v["name"].upper(),
+                  "intern": lambda v: f"Interned at {v['company']}. " if v["company"] else "",
+                  "intern_line": lambda v: f"Internship: {v['company']}\n" if v["company"] else ""},
+        "questions": {
+            "uni": ["which university is {name} at", "where does {name} study", "college kaunsa hai", "which college",
+                    "what university is on the resume", "where is he studying", "which institute"],
+            "degree": ["what degree is it", "what is {name} studying", "course kya hai", "which degree"],
+            "grad": ["when does the course end", "when is graduation", "graduation kab hai", "when will {name} graduate",
+                     "when does the degree finish"],
+            "skills": ["what skills are listed", "what languages does {name} know", "skills kya hai"],
+            "metric": ["how many {unit} does {project} have", "what did {project} reach", "{project} ke kitne {unit}"],
+            "award": ["what place did {project} win", "what did {name} win at the {event}", "{event} mein kya mila",
+                      "which position at the {event}"],
+            "company": ["where did {name} intern", "which company was the internship at", "internship kahan ki"]}},
+})
+
 HELD_DOCS = {"loan statement", "hotel booking"}        # whole document types the reader never trains on
 
 
@@ -473,6 +556,23 @@ LABELS = {
                 "Confirmation", "Reservation ID"],
     "guests": ["Guests", "Occupancy", "No. of guests", "Persons", "Adults", "Guest count", "Pax", "Rooms and guests"],
     "city": ["City", "Location", "Destination", "Place", "Town", "Area", "City / town", "Where"],
+    "sender": ["From", "Sender", "Written by", "Name", "Applicant", "Signed", "Submitted by", "Yours faithfully"],
+    "age": ["Age", "Aged", "Age (years)", "Years old", "Current age", "Age of applicant", "Age as on date", "Umr"],
+    "pin": ["PIN", "Pin code", "Postal code", "PIN code", "Pincode", "Zip", "Post code", "Postal PIN"],
+    "recipient": ["To", "Addressed to", "Recipient", "Attention", "For", "Kind attention", "Sent to", "Office"],
+    "subject": ["Subject", "Re", "Regarding", "Sub", "Topic", "About", "Matter", "Purpose"],
+    "language": ["Language", "Written in", "Script", "Medium", "Language of books", "Bhasha", "Text language", "In"],
+    "visit": ["Earlier visit", "Visited on", "Previous visit", "Came on", "Visit date", "Delivered on", "Handed over on",
+              "Last visit"],
+    "relation": ["Relation", "Relative", "Visited by", "Through", "Delivered by", "Sent with", "Brought by", "Via"],
+    "uni": ["University", "College", "Institute", "Education", "School", "Alma mater", "Institution", "Studying at"],
+    "degree": ["Degree", "Course", "Program", "Qualification", "Major", "Pursuing", "Stream", "Branch"],
+    "grad": ["Graduation", "Expected", "Batch", "Graduating", "Completion", "Class of", "Ends", "Passing out"],
+    "skills": ["Skills", "Languages", "Tech stack", "Tools", "Expertise", "Core skills", "Technologies", "Proficient in"],
+    "project": ["Project", "Built", "Key project", "Work", "Product", "Side project", "Highlight", "Project name"],
+    "metric": ["Result", "Scale", "Validated with", "Impact", "Reached", "Numbers", "Outcome", "Metric"],
+    "award": ["Award", "Achievement", "Rank", "Result", "Prize", "Placed", "Honour", "Position"],
+    "event": ["Event", "Competition", "Hackathon", "Contest", "At", "Venue", "Challenge", "Program"],
 }
 STYLES = ["lines", "colon_lines", "pipes", "dashes", "table", "sentences", "spaced", "bullets"]
 
@@ -506,6 +606,8 @@ def make_doc(rng: random.Random, kind: str, split: str) -> tuple[str, str, dict]
     layouts = spec["layouts"]
     if rng.random() < 0.5:                                       # a form built from label names
         text = form_text(rng, kind, v, split)
+        if rng.random() < 0.5:                                   # PDF text often comes out as one run-on line
+            text = " ".join(text.split())
     else:                                                        # a written layout
         pool = [t for i, t in enumerate(layouts) if (i % 4 == 3) == (split == "test")] or layouts
         tpl = rng.choice(pool)
@@ -518,16 +620,31 @@ def make_doc(rng: random.Random, kind: str, split: str) -> tuple[str, str, dict]
                                               merchant=v.get("merchant", "shop"), n=rng.randint(100, 9999),
                                               insurer=v.get("insurer", "insurer").split()[0], airline=v.get("airline", "air"),
                                               pnr=v.get("pnr", "x"), train=(v.get("train", "train express").split() + ["train"])[-2],
-                                              brand=v.get("brand", "brand"), hotel=v.get("hotel", "hotel"))
+                                              brand=v.get("brand", "brand"), hotel=v.get("hotel", "hotel"),
+                                              name=str(v.get("name", "my")).replace(" ", "_"))
     present = {k: x for k, x in v.items() if x is not None and str(x) in text}
     return title, text, present
 
 
-def question_for(rng: random.Random, kind: str, field: str, split: str) -> str:
+class _Fill(dict):
+    GENERIC = {"sender": "the sender", "name": "the candidate", "relation": "relative", "project": "the project",
+               "unit": "users", "event": "hackathon"}
+
+    def __missing__(self, key):
+        return self.GENERIC.get(key, "it")
+
+
+def question_for(rng: random.Random, kind: str, field: str, split: str, values: dict | None = None) -> str:
     qs = DOCS[kind]["questions"][field]
     slot = {"val": 6, "test": 7}.get(split)
     pool = [q for i, q in enumerate(qs) if (i % 8 == slot if slot is not None else i % 8 < 6)] if len(qs) >= 8 else qs
     q = rng.choice(pool or qs)
+    v = dict(values or {})
+    if "metric" in v:
+        v["unit"] = str(v["metric"]).split(" ", 1)[-1].split()[0]
+    if "sender" in v and rng.random() < 0.5:                      # people often say just the name, initials dropped
+        v["sender"] = re.sub(r"^[A-Z]\. ", "", str(v["sender"]))
+    q = q.format_map(_Fill({k: str(x) for k, x in v.items()}))
     if rng.random() < 0.3 and kind not in q:
         q += rng.choice([f" in my {kind}", f" according to my {kind}", f" on the {kind}", ""])
     if rng.random() < 0.2:
@@ -557,7 +674,7 @@ def example(rng: random.Random, split: str) -> dict:
             field = rng.choice(list(DOCS[other]["questions"]))
             kind = other
         answer = None
-    q = question_for(rng, kind, field, split)
+    q = question_for(rng, kind, field, split, present)
     if rng.random() < 0.4:                                    # a second document beside it
         other_kind = rng.choice([k for k in kinds if k != kind] or kinds)
         t2, x2, _ = make_doc(rng, other_kind, split)

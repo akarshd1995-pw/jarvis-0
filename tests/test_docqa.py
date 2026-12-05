@@ -293,3 +293,28 @@ def test_no_training_example_is_called_implausible():
             if not plausible(p, text.replace(L, "").replace(R, "")):
                 bad.append((text, dsl))
     assert not bad, bad[:5]
+
+
+def test_the_word_search_best_file_is_always_read():
+    """2026-12-05: with the meaning search on, six 'LOG.old' files pushed the letter out ("how old is ...")."""
+    from jarvis.docqa import find_passages
+    from jarvis.memory.index import Hit
+
+    class Index:
+        def search(self, q, where=None, embedder=None, limit=8):
+            letter = Hit("letter.pdf", "C:/letter.pdf", "file", "pdf", 0, "", False, 1.0)
+            logs = [Hit("LOG.old", f"C:/app/{i}/LOG.old", "file", "old", 0, "", False, 1.0) for i in range(6)]
+            return logs if embedder is not None else [letter] + logs
+
+        def body(self, path):
+            return "From: N. Lakshmi Dutt Age: 83 years. I have written books." if "letter" in path else "old old log"
+    ps = find_passages("how old is N. Lakshmi Dutt", Index(), embedder=object())
+    assert ps and ps[0].title == "letter.pdf"
+
+
+def test_rare_words_outweigh_repeated_ones():
+    from jarvis.docqa import rank
+    notes = ("tests " * 30 + "run the tests again ") * 5
+    resume = "Veritas: payment recovery agent validated with 825 tests across 8 merchant runs."
+    ps = rank("how many tests does Veritas have", [("notes.txt", "a", notes), ("resume.pdf", "b", resume)])
+    assert ps[0].title == "resume.pdf"

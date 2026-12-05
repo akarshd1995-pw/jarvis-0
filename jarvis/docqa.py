@@ -69,15 +69,20 @@ def split_passages(body: str, words: int = 110, overlap: int = 30) -> list[tuple
 
 
 def _hit(word: str, keys: list[str]) -> float:
+    return _which(word, keys)[1]
+
+
+def _which(word: str, keys: list[str]) -> tuple[int, float]:
+    """(index of the question word this document word matches, how well: 1 exact, 0.6 same stem) or (-1, 0)."""
     w = re.sub(r"[^a-z0-9]", "", word.lower())
     if not w:
-        return 0.0
-    for k in keys:
+        return -1, 0.0
+    for i, k in enumerate(keys):
         if w == k:
-            return 1.0
+            return i, 1.0
         if len(k) > 4 and w.startswith(k[:5]):
-            return 0.6
-    return 0.0
+            return i, 0.6
+    return -1, 0.0
 
 
 _NUMBERISH = re.compile(r"\b(?:how much|how many|how long|amount|price|cost|total|kitna|kitni|kitne|number|when|date|"
@@ -96,17 +101,27 @@ def rank(question: str, docs: list[tuple[str, str, str]], top: int = 2, words: i
     keys = keywords(question)
     wants_number = _wants_number(question)
     found: list[Passage] = []
-    for d_rank, (title, path, body) in enumerate(docs):
-        title_words = set(re.findall(r"[a-z0-9]+", title.lower()))
+    parsed = []
+    for title, path, body in docs:
         tokens = _tokens(body)
-        flags = [_hit(w, keys) for w, _ in tokens]
+        parsed.append((title, path, tokens, [_which(w, keys) for w, _ in tokens]))
+    # a word few of these files contain ("Veritas") tells more than one most of them repeat ("tests")
+    n = max(1, len(parsed))
+    df = [sum(1 for *_, m in parsed if any(k == i for k, _ in m)) for i in range(len(keys))]
+    weight = [1.0 + math.log(n / d) if d else 0.0 for d in df]
+    for d_rank, (title, path, tokens, matches) in enumerate(parsed):
+        title_words = set(re.findall(r"[a-z0-9]+", title.lower()))
+        flags = [s for _, s in matches]
         best_for_doc = []
         for i in range(0, max(1, len(tokens) - words + step), step):
             win = flags[i:i + words]
             if not win:
                 break
-            distinct = {re.sub(r"[^a-z0-9]", "", tokens[j][0].lower())[:5] for j in range(i, i + len(win)) if flags[j]}
-            score = sum(win) * 0.5 + len(distinct)                      # many different question words beat one repeated
+            got: dict[int, float] = {}
+            for k, s in matches[i:i + words]:
+                if k >= 0:
+                    got[k] = max(got.get(k, 0.0), s)
+            score = sum(weight[k] * s for k, s in got.items()) + 0.15 * min(6.0, sum(win))   # repeats count little
             pos = [j for j, f in enumerate(win) if f]
             if pos:                                                     # ties: the window with the match in its middle
                 score -= abs(sum(pos) / len(pos) - len(win) / 2) / max(1, len(win))
@@ -138,12 +153,24 @@ def rank(question: str, docs: list[tuple[str, str, str]], top: int = 2, words: i
     return picked
 
 
+from .filetypes import CATEGORIES as _CAT                                     # noqa: E402
+READABLE = set(_CAT["document"]) | set(_CAT["image"]) | {"html", "htm", "eml", "msg", "log", ""} - {"csv"}
+
+
 def find_passages(question: str, index, embedder=None, top: int = 2) -> list[Passage]:
     """Search your indexed files for the question and return the best passages."""
     q = " ".join(keywords(question)) or question
-    hits = index.search(q, where="files", embedder=embedder, limit=6)
-    docs = []
+    # The word search's best files always get read: blended with the meaning search, files that merely look
+    # alike (logs called "LOG.old" for "how old is ...") can push the right one out of the top few.
+    hits = index.search(q, where="files", limit=8)
+    if embedder is not None:
+        hits += index.search(q, where="files", embedder=embedder, limit=8)
+    hits = [h for h in hits if (h.ext or "").lower() in READABLE]          # documents, not logs or save files
+    docs, seen = [], set()
     for h in hits:
+        if h.path in seen:
+            continue
+        seen.add(h.path)
         body = index.body(h.path)
         if body:
             docs.append((h.title, h.path, body))

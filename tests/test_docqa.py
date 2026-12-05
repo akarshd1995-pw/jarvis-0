@@ -239,3 +239,22 @@ def test_reader_training_smoke(tmp_path, monkeypatch):
     meta = json.loads((tmp_path / "reader.json").read_text())
     assert code == 5 and meta["ready"] is False and "abstain" in meta["eval"]   # 4 steps: rightly below the bar
     assert (tmp_path / "lm_reader.npz").exists()
+
+
+def test_past_mistakes_are_trained_on_and_stale_ones_dropped(tmp_path, monkeypatch):
+    from training import loop
+    data = tmp_path / "ft"
+    data.mkdir()
+    (data / "train.jsonl").write_text(json.dumps({"text": "open nasa website", "program": 'open_url(url="nasa")'}) + "\n")
+    (data / "test_iid.jsonl").write_text(json.dumps({"text": "play lofi", "program": 'play_media(query="lofi", site=youtube)'}) + "\n")
+    reg = tmp_path / "regression.jsonl"
+    reg.write_text("\n".join(json.dumps(r) for r in [
+        {"text": "open nasa website", "program": 'directions(destination="nasa")'},     # the skill changed: stale
+        {"text": "play lofi", "program": 'play_media(query="lofi", site=youtube)'},       # in a test: not trained on
+        {"text": "bro catch me up", "program": "briefing()"}]) + "\n")
+    monkeypatch.setattr(loop, "REGRESSION", reg)
+    n, stale = loop.past_mistakes_into_training(data)
+    assert (n, stale) == (1, 1)
+    assert len(reg.read_text().splitlines()) == 2
+    lines = (data / "train.jsonl").read_text().splitlines()
+    assert sum("catch me up" in x for x in lines) == 2 and not any("play lofi" in x for x in lines)

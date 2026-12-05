@@ -1781,8 +1781,19 @@ DOC_DIRECT = ["when is my electricity bill due", "how much is my phone bill", "w
               "meri policy kab expire hogi", "bijli ka bill kab tak bharna hai", "rent agreement mein notice period kitna hai"]
 
 
+DOC_GENERIC_Q = ["how old is the sender", "who wrote the letter", "when was the letter written", "which university is he at",
+                 "what is the pin code", "how many tests were run", "what place did the project win", "who is the author",
+                 "what is the latency", "when does the course end", "which language is it written in", "what kind of vendor is it",
+                 "how many teams took part", "what was the accuracy", "how far ahead is the forecast", "who is it addressed to"]
+DOC_GENERIC = ["according to my documents, {q}", "according to my files, {q}", "as per my documents, {q}",
+               "according to my resume, {q}", "ask my documents: {q}", "going by my documents, {q}"]
+
+
 def gen_ask_docs(c: Ctx):
     rng = c.rng
+    if rng.random() < 0.2:                                   # about any document: the whole sentence is the question
+        text = rng.choice(DOC_GENERIC).format(q=rng.choice(DOC_GENERIC_Q))
+        return dsl_call("ask_docs", {"question": q(text)}), slot(text), {}
     if rng.random() < 0.15:
         text = rng.choice(DOC_DIRECT)
     elif c.hing:

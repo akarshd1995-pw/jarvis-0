@@ -502,9 +502,9 @@ def _docs_in(m) -> str:
 
 DOCS_RULES: list[tuple[re.Pattern, callable]] = [
     (re.compile(rf"^(?:according to|as per|going by) (?:my|the) ({_DOCS_ANY}),? (.+)$", re.I), lambda m, t: _docs_in(m)),
-    (re.compile(rf"^(?:check|look in|search|read|look at|see) (?:my|the) ({_DOCS_ANY}) (?:for|and tell me|to see|to find) (.+)$",
+    (re.compile(rf"^(?:check|look in|read|look at|see) (?:my|the) ({_DOC}|resume|cv) (?:for|and tell me|to see|to find) (.+)$",
                 re.I), lambda m, t: _docs_in(m)),
-    (re.compile(rf"^(?:ask|check) my (?:documents|files|docs|pdfs)[:,]? (.+)$", re.I), lambda m, t: _docs(m.group(1))),
+    (re.compile(rf"^ask my (?:documents|docs|pdfs)[:,]? (.+)$", re.I), lambda m, t: _docs(m.group(1))),
     (re.compile(rf"^{_ASK}\b.*\b(?:my|mere|meri|mera) {_DOC}\b.*$", re.I), lambda m, t: _docs(t)),
     (re.compile(rf"^.*\b(?:my|mere|meri|mera) {_DOC}\b.*\b(?:due|expire|expiry|amount|deposit|notice|premium|salary|"
                 rf"ctc|pnr|seat|valid|renew)\b.*\?$", re.I), lambda m, t: _docs(t)),
@@ -567,8 +567,11 @@ _NOT_TICKS = {"my", "for", "if", "whether", "out", "in", "on", "weather", "time"
 
 def _ui_tick(target: str) -> str | None:
     words = re.sub(r"^(?:the|a|an)\s+", "", target.strip(), flags=re.I).lower().split()
-    if not words or words[0] in _NOT_TICKS or len(words) > 5:
+    if not words or words[0] in _NOT_TICKS or len(words) > 4:
         return None
+    if set(words) & {"my", "in", "inside", "folder", "documents", "downloads", "desktop", "pictures", "music", "videos",
+                     "files", "photos", "na", "yaar", "bro", "please", "pls"}:
+        return None                                      # "check pics inside my documents" is a file question
     return f'ui(action=click, target="{_ui_target(target)[0]}", kind=checkbox)'
 
 

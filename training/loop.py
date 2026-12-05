@@ -151,6 +151,7 @@ def score_both(live_ckpt: Path, cand_ckpt: Path, data: Path, tokenizer: Path, li
     if count_lines(REGRESSION):
         sets["past mistakes"] = REGRESSION
     out = {}
+    wrong: dict[str, set] = {}
     for who, ck in (("live", live_ckpt), ("candidate", cand_ckpt)):
         model, cfg = load_model(ck, device)
         out[who] = {}
@@ -159,6 +160,12 @@ def score_both(live_ckpt: Path, cand_ckpt: Path, data: Path, tokenizer: Path, li
             out[who][name] = {k: r[k] for k in ("n", "exact", "dangerous", "missed")}
             if who == "live" and name in ("familiar", "unseen"):
                 out.setdefault("live_errors", []).extend(r["errors"][:200])
+            if name == "past mistakes":
+                wrong[who] = {(e["text"], e["gold"], e["pred"]) for e in r["errors"]}
+    if wrong:                                   # what the new model gets wrong that the live one got right
+        live_texts = {t for t, _, _ in wrong.get("live", set())}
+        out["broken"] = [{"text": t, "right": g, "new_model": p} for t, g, p in sorted(wrong.get("candidate", set()))
+                         if t not in live_texts][:25]
         del model
         if device.type == "cuda":
             torch.cuda.empty_cache()
@@ -318,6 +325,10 @@ def run(args) -> dict:
     log(f"generating {args.n:,} examples (old + new skills, your words, plus your corrections)...")
     subprocess.run([py, "-u", "-m", "datagen.generate_intents", "--n", str(args.n), "--n-eval", str(args.n_eval),
                     "--out", str(data), "--seed", str(seed), "--extra", str(CORRECTIONS)], cwd=ROOT, check=True)
+    n_past, n_stale = past_mistakes_into_training(data)
+    if n_past or n_stale:
+        log(f"past mistakes: training on {n_past:,} (x2) so they don't come back; dropped {n_stale} that today's "
+            "skills read differently")
     log(f"fine-tuning from the live model for up to {args.steps:,} steps...")
     with open(LOG, "a", encoding="utf-8") as f:
         subprocess.run([py, "-u", "-m", "training.train", "--data", str(data), "--tokenizer", str(tokenizer),
@@ -337,7 +348,7 @@ def run(args) -> dict:
         if keep and not ok_real:
             keep, why = False, why_real
     report.update({"scores": {k: scores[k] for k in ("live", "candidate")}, "promoted": keep, "reason": why,
-                   "real": real})
+                   "real": real, "past_mistakes_broken": scores.get("broken", [])})
     _save_mistakes(scores.get("live_errors", []))
     if keep:
         if not versions():                                  # keep the original as v000 to roll back to
@@ -371,6 +382,50 @@ def make_live_state(version_dir: Path) -> None:
     state = _json(STATE, {})
     state["live"] = version_dir.name
     STATE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def past_mistakes_into_training(data: Path, weight: int = 2) -> tuple[int, int]:
+    """Past mistakes are labelled hard examples: train on them so they don't come back. One whose sentence the
+    current generator now reads differently is stale (the skill changed since) and is dropped from the set.
+    Returns (trained on, dropped as stale)."""
+    if not count_lines(REGRESSION):
+        return 0, 0
+    from jarvis.dsl.grammar import DSLError, canonical
+    norm = lambda s: " ".join(s.lower().split())                                  # noqa: E731
+    now: dict[str, str] = {}
+    held: set[str] = set()
+    for split in ("train", "val", "val_ood", "test_iid", "test_ood"):
+        p = data / f"{split}.jsonl"
+        if not p.exists():
+            continue
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                ex = json.loads(line)
+            except ValueError:
+                continue
+            now.setdefault(norm(ex["text"]), ex["program"])
+            if split != "train":
+                held.add(norm(ex["text"]))
+    keep, stale = [], 0
+    for line in REGRESSION.read_text(encoding="utf-8").splitlines():
+        try:
+            r = json.loads(line)
+            prog = canonical(r["program"])
+        except (ValueError, KeyError, DSLError):
+            stale += 1
+            continue
+        cur = now.get(norm(r["text"]))
+        if cur is not None and _canon(cur) != prog:
+            stale += 1
+            continue
+        keep.append({"text": r["text"], "program": prog})
+    REGRESSION.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in keep), encoding="utf-8")
+    train = [r for r in keep if norm(r["text"]) not in held]                    # never leak into the tests
+    with open(data / "train.jsonl", "a", encoding="utf-8") as f:
+        for _ in range(weight):
+            for r in train:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return len(train), stale
 
 
 def _save_mistakes(errors: list[dict]) -> None:

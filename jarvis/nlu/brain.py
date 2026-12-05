@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 RULES_FIRST = {"window", "desktop", "media", "brightness", "set_volume", "radio", "screenshot", "screen_record",
                "power", "training", "briefing", "maintenance", "directions",
                "note", "find_notes", "delete_note", "workspace", "focus", "gaming", "task", "vocab", "screen_time", "breaks", "care",
-               "automate", "automation", "organize"}
+               "automate", "automation", "organize", "ask_docs"}
 # New values of an action the model already knows: rules handle them until the model learned that feature
 NEW_VALUES = {("training", "review"): "usage_review",
               ("care", "cleanup"): "care_downloads"}
@@ -79,7 +79,7 @@ def upgrade_play(prog: Program, text: str) -> Program:
 _FILLER = {"song", "songs", "video", "videos", "music", "the", "a", "an", "some", "please", "pls", "jarvis",
            "on", "in", "youtube", "spotify", "yt", "for", "me", "now", "track", "gaana", "gana", "wala", "vala",
            "chalao", "bajao", "lagao", "sunao", "karo", "do", "chala", "play", "search", "up", "look"}
-_TEXT_SLOTS = {"play_media": ("query",), "search_web": ("query",), "automate": ("when", "do")}
+_TEXT_SLOTS = {"play_media": ("query",), "search_web": ("query",), "automate": ("when", "do"), "ask_docs": ("question",)}
 
 
 def _words(s: str) -> list[str]:

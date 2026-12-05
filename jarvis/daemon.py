@@ -1194,7 +1194,7 @@ class Jarvis:
             report = self.executor.run(prog)
         for r in report.results:                    # search / file list: rows the command bar can show and open
             rows = None
-            if r.kind in ("memory", "notes", "tasks") and r.data.get("results"):
+            if r.kind in ("memory", "notes", "tasks", "docs") and r.data.get("results"):
                 rows = r.data["results"]
             elif r.kind == "list" and r.data.get("paths"):
                 rows = [self._file_row(p) for p in r.data["paths"]]

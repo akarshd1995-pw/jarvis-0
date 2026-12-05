@@ -479,6 +479,40 @@ ORG_RULES: list[tuple[re.Pattern, callable]] = [
 ]
 
 
+# ---- phase 36: answers from your documents
+_DOC = (r"(?:rent(?:al)? agreement|lease(?: agreement| deed)?|agreement|contract|(?:(?:electricity|power|water|gas|phone|"
+        r"internet|wifi|broadband|mobile|credit card|bijli(?: ka)?) )?bill|invoice|receipt|offer letter|appointment letter|"
+        r"payslip|pay slip|salary slip|(?:insurance|health|car|bike|life) policy|insurance|policy|(?:flight|train|bus|"
+        r"movie|concert) ticket|e-?ticket|ticket|boarding pass|warranty(?: card)?|guarantee card|(?:loan|bank|account) "
+        r"statement|statement|booking(?: confirmation)?|admit card|hall ticket|marksheet|certificate)")
+_DOCS_ANY = rf"(?:{_DOC}|documents?|docs|files|pdfs?|papers|resume|cv|manual|report)"    # only in "check my X for ..."
+_ASK = r"(?:what|what's|whats|when|how much|how many|how long|who|whom|which|till when|by when|is there|does|do|did|can)"
+
+
+def _docs(question: str) -> str:
+    return f'ask_docs(question="{_q(question.strip().rstrip("?").strip())}")'
+
+
+def _docs_in(m) -> str:
+    """"check my insurance policy for the expiry date" -> "the expiry date in my insurance policy" (the file's name helps find it)"""
+    doc, q = m.group(1), m.group(2)
+    generic = doc.lower() in ("document", "documents", "docs", "files", "pdf", "pdfs", "papers")
+    return _docs(q if generic or doc.lower() in q.lower() else f"{q.rstrip('?')} in my {doc}")
+
+
+DOCS_RULES: list[tuple[re.Pattern, callable]] = [
+    (re.compile(rf"^(?:according to|as per|going by) (?:my|the) ({_DOCS_ANY}),? (.+)$", re.I), lambda m, t: _docs_in(m)),
+    (re.compile(rf"^(?:check|look in|search|read|look at|see) (?:my|the) ({_DOCS_ANY}) (?:for|and tell me|to see|to find) (.+)$",
+                re.I), lambda m, t: _docs_in(m)),
+    (re.compile(rf"^(?:ask|check) my (?:documents|files|docs|pdfs)[:,]? (.+)$", re.I), lambda m, t: _docs(m.group(1))),
+    (re.compile(rf"^{_ASK}\b.*\b(?:my|mere|meri|mera) {_DOC}\b.*$", re.I), lambda m, t: _docs(t)),
+    (re.compile(rf"^.*\b(?:my|mere|meri|mera) {_DOC}\b.*\b(?:due|expire|expiry|amount|deposit|notice|premium|salary|"
+                rf"ctc|pnr|seat|valid|renew)\b.*\?$", re.I), lambda m, t: _docs(t)),
+    (re.compile(rf"^(?:(?:my|mere|meri|mera) )?{_DOC}(?: (?:mein|me|main|ke hisaab se|ka|ki|ke))? .*\b(?:kya|kitna|kitni|kitne|kab|kaun|"
+                rf"kaunsa|kahan)\b.*$", re.I), lambda m, t: _docs(t)),
+]
+
+
 # ---- phase 12: automations
 def _automate(text: str) -> str | None:
     from ..automations import split_rule
@@ -553,7 +587,7 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=temps)"),
 ]
 
-RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + ORG_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
+RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + DOCS_RULES + ORG_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
     (re.compile(r"^undo\b", re.I), lambda m, t: "undo()"),
     (re.compile(r"^(?!.*\btraining\b)(?:(?:hey )?jarvis,? )?(?:what(?:'s| is) the |show (?:me )?the |give me (?:the )?|get (?:me )?(?:the )?)?"
                 r"(?:(?:fastest|quickest|best|shortest) )?(?:route|way|directions?|road)(?: please)? (?:from .+ )?to .+$"

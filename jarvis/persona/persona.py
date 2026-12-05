@@ -219,6 +219,8 @@ class Persona:
             return self._plan_automation(d)
         if k == "organize":
             return self._plan_organize(d)
+        if k == "docs":                                   # phase 36
+            return self._plan_docs(d)
         if k == "tasks":
             return self._plan_tasks(d)
         if k == "gaming":
@@ -400,6 +402,20 @@ class Persona:
     def _mins(m: float) -> str:
         from ..focus import fmt_left
         return fmt_left(int(m * 60))
+
+    def _plan_docs(self, d: dict) -> tuple[str, dict]:
+        op = d["op"]
+        page = f", page {d['page']}" if d.get("page") else ""
+        if op == "answer":
+            return "docs_answer", {"answer": d["answer"], "title": d["title"], "page": page}
+        if op == "passage":
+            return ("docs_unsure" if d.get("reader") else "docs_passage"), {"title": d["title"], "page": page,
+                                                                          "excerpt": d["excerpt"]}
+        if op == "indexing":
+            return "memory_indexing", {}
+        if op == "dry":
+            return "", {"summary": f"I'd look for that in your documents."}
+        return "docs_none", {}
 
     def _plan_organize(self, d: dict) -> tuple[str, dict]:
         op = d["op"]

@@ -50,8 +50,8 @@ def pdf_text(path: Path) -> str:
         return ""
     out = []
     reader = PdfReader(str(path))
-    for page in reader.pages[:40]:
-        out.append(page.extract_text() or "")
+    for n, page in enumerate(reader.pages[:40], 1):
+        out.append(f"[[p{n}]] " + (page.extract_text() or ""))      # page markers: answers can say "page 2"
         if sum(map(len, out)) > MAX_CHARS:
             break
     return _clean(" ".join(out))

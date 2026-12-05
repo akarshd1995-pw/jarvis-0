@@ -44,6 +44,7 @@ DRY = {
     "automate": 'automate(when="every friday at 6 pm", do="show my tasks")',
     "automation": "automation(action=list)",
     "organize": "organize(action=large)",
+    "ask_docs": 'ask_docs(question="when is the rent due")',
 }
 LIVE_ACTIONS = {"list_files", "move_files", "copy_files", "delete_files", "remind", "search_memory", "undo",
                 "open_result", "note", "find_notes", "delete_note"}
@@ -195,6 +196,21 @@ def run(log=print) -> list[Check]:
                 MI.close(cfg.data_dir)
                 return any("invoice" in x["title"] for x in rows), r[:120]
             check("memory search finds a file by name", memory)
+
+            def doc_answer():                                # phase 36: a question answered from a document
+                from .memory import index as MI
+                (F["Documents"] / "rent_agreement.txt").write_text(
+                    "RENTAL AGREEMENT between Ramesh Rao (Landlord) and the Tenant. General terms apply to both parties. "
+                    "PAYMENT. The monthly rent of Rs. 18,000 shall be paid on or before the 5th of every month. "
+                    "A security deposit of Rs. 1,00,000 has been paid. Either party may end it with two months notice.",
+                    encoding="utf-8")
+                idx = MI.get(cfg.data_dir)
+                idx.crawl(j.memory_roots())
+                r = j.handle("when is the rent due in my rent agreement")
+                rows = j.take_results()
+                MI.close(cfg.data_dir)
+                return "5th of every month" in r and any("rent_agreement" in x["title"] for x in rows), r[:160]
+            check("answers a question from your documents", doc_answer)
 
             # notes and journal (phase 30)
             def notes():

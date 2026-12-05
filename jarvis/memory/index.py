@@ -194,6 +194,13 @@ class MemoryIndex:
                 self.db.execute("INSERT INTO vecs VALUES (?,?,?)", (doc_id, k, v.tobytes()))
             self._vec_version += 1
 
+    def body(self, path: str) -> str:
+        """The indexed text of one file (phase 36 reads passages from it)."""
+        with self.lock:
+            row = self.db.execute("SELECT f.body FROM docs d JOIN fts f ON f.rowid = d.id WHERE d.path = ?",
+                                  (path,)).fetchone()
+        return row[0] if row and row[0] else ""
+
     def commit(self) -> None:
         with self.lock:
             self.db.commit()

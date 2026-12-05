@@ -1037,7 +1037,7 @@ def gen_mood(c: Ctx):
 # What a model trained on this data has learned beyond plain actions. Jarvis reads this from the model
 # files and only uses its hand-written rules/repairs for what the model has NOT learned.
 TEACHES = ["play_modes", "copy_names", "mood", "briefing", "file_categories", "new_folder", "system_control",
-           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads", "organizer"]
+           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads", "organizer", "doc_answers"]
 
 
 # ---------------------------------------------------------------- directions (routes, travel time)
@@ -1741,6 +1741,60 @@ def gen_organize(c: Ctx):
     return "organize(action=learn)", rng.choice(ORG_LEARN), {}
 
 
+# ---------------------------------------------------------------- answers from your documents (phase 36)
+DOC_PAIRS = [  # (question about a field, the document it lives in)
+    ("when is the rent due", "rent agreement"), ("how much is the security deposit", "rent agreement"),
+    ("what is the notice period", "rent agreement"), ("who is the landlord", "rent agreement"),
+    ("how long is the lease", "lease agreement"), ("is there a late fee", "rent agreement"),
+    ("how much is the bill", "electricity bill"), ("when is the bill due", "electricity bill"),
+    ("how many units did i use", "electricity bill"), ("what's the consumer number", "electricity bill"),
+    ("how much is the water bill", "water bill"), ("when is the phone bill due", "phone bill"),
+    ("what's my joining date", "offer letter"), ("how much is the ctc", "offer letter"),
+    ("what's the notice period", "offer letter"), ("how long is the probation", "offer letter"),
+    ("who is my reporting manager", "offer letter"), ("what's my take home salary", "payslip"),
+    ("how much pf was deducted", "salary slip"), ("when does the policy expire", "insurance policy"),
+    ("how much is the premium", "insurance policy"), ("who is the nominee", "health policy"),
+    ("what's the sum insured", "insurance policy"), ("what time is the flight", "flight ticket"),
+    ("what's the pnr", "train ticket"), ("which seat did i get", "flight ticket"), ("which terminal is it", "boarding pass"),
+    ("how long is the warranty", "warranty card"), ("when did i buy it", "invoice"), ("how much did i pay", "invoice"),
+    ("what's the order id", "receipt"), ("how much is the emi", "loan statement"), ("when is the next emi due", "loan statement"),
+    ("what's the interest rate", "loan statement"), ("when is the check in", "hotel booking"),
+    ("what's the exam centre", "admit card"), ("what's the booking id", "booking confirmation"),
+]
+DOC_ASK = frames("DOC_ASK", [
+    "{q} in my {d}", "{q} according to my {d}", "according to my {d}, {q}", "check my {d}, {q}",
+    "{q} on my {d}", "what does my {d} say, {q}",
+    "{q}, check my {d}",                                              # 6 val_ood
+    "look at my {d}, {q}",                                            # 7 test_ood
+    "look at my {d} and tell me {q}", "in my {d}, {q}", "{q} as per my {d}", "going by my {d}, {q}",
+    "can you check my {d}: {q}", "{q} from my {d}",
+    "check my {d} and tell me {q}",                                   # val_ood
+    "can you tell me {q} from my {d}",                                # test_ood
+    "read my {d} and tell me {q}", "{q}, see my {d}", "as per my {d}, {q}", "see my {d}: {q}",
+])
+DOC_ASK_HI = ["mere {d} mein {q}", "{d} ke hisaab se {q}", "meri {d} check karo, {q}"]
+DOC_HI_Q = ["rent kab tak dena hai", "notice period kitna hai", "deposit kitna hai", "bill kitna aaya", "policy kab expire hogi",
+            "salary kitni hai", "pnr kya hai", "emi kitni hai", "joining kab hai", "warranty kitne saal ki hai"]
+DOC_DIRECT = ["when is my electricity bill due", "how much is my phone bill", "when does my insurance policy expire",
+              "what's the pnr on my train ticket", "how much is the deposit in my lease", "what's my ctc in my offer letter",
+              "when is my next emi due on my loan statement", "what does my lease say about pets", "is there a late fee in my rent agreement",
+              "meri policy kab expire hogi", "bijli ka bill kab tak bharna hai", "rent agreement mein notice period kitna hai"]
+
+
+def gen_ask_docs(c: Ctx):
+    rng = c.rng
+    if rng.random() < 0.15:
+        text = rng.choice(DOC_DIRECT)
+    elif c.hing:
+        text = rng.choice(DOC_ASK_HI).format(d=rng.choice(DOC_PAIRS)[1], q=rng.choice(DOC_HI_Q))
+    else:
+        qq, d = rng.choice(DOC_PAIRS)
+        text = c.T(DOC_ASK).format(q=qq, d=d)
+    if rng.random() < 0.2:
+        text += "?"
+    return dsl_call("ask_docs", {"question": q(text.rstrip("?"))}), text, {}
+
+
 # ---------------------------------------------------------------- automations (phase 12)
 AUTO_DO = ["clean up my downloads", "clear temp files", "open cursor", "open spotify", "open my project", "play lofi",
            "play some lively music", "set volume to 30", "turn off wifi", "turn on bluetooth", "lock the pc",
@@ -2029,7 +2083,7 @@ GENERATORS = [
     (gen_remind, 15), (gen_open_app, 10), (gen_open_url, 8), (gen_open_folder, 5),
     (gen_system, 7), (gen_search, 6), (gen_search_web, 8), (gen_play, 12),
     (gen_window, 6), (gen_desktop, 3), (gen_media, 5), (gen_brightness, 3), (gen_set_volume, 3), (gen_radio, 3),
-    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4),
+    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4), (gen_ask_docs, 4),
 ]
 _FNS, _WEIGHTS = zip(*GENERATORS)
 

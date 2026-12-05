@@ -46,9 +46,11 @@ class ReplyModel:
 
     def knows_key(self, key: str) -> bool:
         """Only speak for reply types it learned; newer ones use the templates (never an outdated sentence)."""
+        if key.startswith("docs_"):                 # answers from your documents are quoted exactly, never rephrased
+            return False
         if self.keys is not None:
             return key in self.keys
-        return key not in NEWER_THAN_FIRST_REPLY_MODEL and not key.startswith("memory")
+        return key not in NEWER_THAN_FIRST_REPLY_MODEL and not key.startswith(("memory", "docs_"))
 
     def _decode_batch(self, ids: list[int], n: int, greedy: bool) -> list[str]:
         src = np.array([ids], dtype=np.int64)

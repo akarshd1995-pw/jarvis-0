@@ -120,6 +120,7 @@ SCHEMA: dict[str, dict] = {
     "organize":      {"args": {"action": "ident", "src": "ident|str"}, "required": ["action"],          # phase 9
                       "enum": {"action": ["sort", "duplicates", "large", "learn"]}},
     "automate":      {"args": {"when": "str", "do": "str"}, "required": ["when", "do"]},                 # phase 12
+    "ask_docs":      {"args": {"question": "str"}, "required": ["question"]},                            # phase 36
     "automation":    {"args": {"action": "ident", "name": "str"}, "required": ["action"],
                       "enum": {"action": ["list", "pause", "resume", "delete", "run", "history"]}},
     "care":          {"args": {"action": "ident", "what": "ident", "name": "str"}, "required": ["action"],   # phase 37

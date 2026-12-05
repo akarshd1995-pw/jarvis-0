@@ -106,9 +106,19 @@ def url_faithful(url: str, text: str) -> bool:
 
 _CUES = {   # an action the words don't hint at at all is checked against the rules (2026-12: "open nasa website" -> directions)
     "directions": re.compile(r"\b(?:far|route|direction|directions|how long|distance|navigate|way to|reach|get to|drive|"
-                             r"travel|km|kilomet\w*|door|raasta|kitna|commute|eta|maps?)\b", re.I),
+                             r"travel|km|kilomet\w*|door|raasta|rasta|kitna|commute|eta|maps?|take me|time|kaise|pahunch\w*|jaun|jau|"
+                             r"jana|se|go to|going to|head to|lead me|guide me|from)\b", re.I),
     ("task", "list"): re.compile(r"\b(?:tasks?|to-?dos?|todo|done|finish\w*|complet\w*|pending|due|overdue|kaam|"
-                                 r"karna|plate|list|agenda|left)\b", re.I),
+                                 r"karna|plate|list|agenda|left|have to do|to do|do today|do tomorrow|schedule)\b", re.I),
+    # 2026-12: "according to my documents, how old is N. Lakshmi Dutt" -> ask_docs ; organize(sort) / ui(click)
+    "organize": re.compile(r"\b(?:organi[sz]\w*|sort\w*|tidy|arrange|order|mess|file|files|filing|duplicates?|similar|"
+                           r"large|big|biggest|huge|bade|learn|relearn|belong|belongs|go|goes|away|jagah|set karo|organizer)\b", re.I),
+    "ui": re.compile(r"\b(?:click|tap|press|hit|type|enter|write|fill|copy|read|screen|where|where's|find|show|locate|"
+                     r"tick|check|untick|uncheck|dabao|daba|button|box|field|bar|link|tab|error|message|warning|say|says|"
+                     r"likha|esc|escape|space|backspace|arrow|key|page)\b", re.I),
+    "ask_docs": re.compile(r"\b(?:according|as per|going by|documents?|docs|files|agreement|lease|deed|contract|bill|invoice|"
+                           r"receipt|letter|payslip|slip|policy|insurance|ticket|pass|warranty|guarantee|statement|booking|"
+                           r"resume|cv|pdfs?|papers|certificate|card|marksheet)\b", re.I),
 }
 
 
@@ -140,6 +150,23 @@ def slot_faithful(prog: Program, text: str) -> bool:
 
 
 _CLAUSE_END = {"and", "then", "aur", "phir", "also", "plus"}
+
+
+def finish_question(prog: Program, text: str) -> Program:
+    """A question about your documents is the whole sentence. If the model stopped copying early (at the full stop
+    in "N. Lakshmi Dutt"), finish it from what you typed."""
+    said = _words(text)
+    for c in prog.calls:
+        if c.action != "ask_docs" or "question" not in c.args or len(prog.calls) != 1:
+            continue
+        got = _words(str(c.args["question"]))
+        for i in range(len(said)):
+            if got and said[i:i + len(got)] == got and i + len(got) < len(said):
+                tail = text.strip().rstrip("?").strip()
+                head = re.search(re.escape(str(c.args["question"]).split()[0]), tail, re.I)
+                c.args["question"] = tail[head.start():] if head else tail
+                break
+    return prog
 
 
 def extend_cut_slots(prog: Program, text: str) -> Program | None:
@@ -382,7 +409,15 @@ class Brain:
                 if ruled is not None:
                     return ruled, "rules (model over its time budget)"
             self.last_detail = {"conf": conf, "alts": list(getattr(self.model, "last_alts", []) or [])[:4]}
+            if prog is not None and not plausible(prog, text):
+                # The model added an action your words don't hint at: the rules' reading, else drop the extra
+                ruled = rule_parse(text)
+                if ruled is not None and slot_faithful(ruled, text):
+                    return self._post(ruled, text), "rules (model added something you didn't ask for)"
+                kept = [c for c in prog.calls if plausible(Program([c]), text)]
+                prog = Program(kept) if kept else parse("unknown()")
             if prog is not None:
+                prog = finish_question(prog, text)
                 gave_up = any(c.action in ("unknown", "unsupported") for c in prog.calls)
                 if not gave_up:
                     if not slot_faithful(prog, text):

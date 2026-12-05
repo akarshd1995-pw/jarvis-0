@@ -258,3 +258,38 @@ def test_past_mistakes_are_trained_on_and_stale_ones_dropped(tmp_path, monkeypat
     assert len(reg.read_text().splitlines()) == 2
     lines = (data / "train.jsonl").read_text().splitlines()
     assert sum("catch me up" in x for x in lines) == 2 and not any("play lofi" in x for x in lines)
+
+
+def test_model_extras_are_caught_and_cut_questions_finished():
+    """2026-12 screenshot: ask_docs(question="... how old is N") ; organize(action=sort, src=this)."""
+    from jarvis.dsl.grammar import parse
+    from jarvis.nlu.brain import finish_question, plausible
+    t = "according to my documents, how old is N. Lakshmi Dutt"
+    assert not plausible(parse('ask_docs(question="x") ; organize(action=sort, src=this)'), t)
+    assert not plausible(parse('ask_docs(question="x") ; ui(action=click, target="Dutt")'), t)
+    assert plausible(parse('ask_docs(question="x")'), t)
+    got = finish_question(parse('ask_docs(question="according to my documents, how old is N")'), t)
+    assert str(got) == 'ask_docs(question="according to my documents, how old is N. Lakshmi Dutt")'
+    assert plausible(parse("organize(action=sort, src=this)"), "where does this go")
+    assert plausible(parse('directions(destination="jayanagar")'), "take me to jayanagar")
+
+
+def test_no_training_example_is_called_implausible():
+    import random
+    from datagen.generate_intents import GENERATORS, Ctx, L, R
+    from jarvis.nlu.brain import plausible
+    from jarvis.dsl.grammar import parse
+    gens = [g for g, _ in GENERATORS] if isinstance(GENERATORS[0], tuple) else GENERATORS
+    bad = []
+    for g in gens:
+        for i in range(300):
+            c = Ctx(random.Random(i), "train")
+            c.hing = i % 5 == 0
+            try:
+                dsl, text, _ = g(c)
+                p = parse(dsl)
+            except Exception:
+                continue
+            if not plausible(p, text.replace(L, "").replace(R, "")):
+                bad.append((text, dsl))
+    assert not bad, bad[:5]

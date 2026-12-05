@@ -513,6 +513,100 @@ DOCS_RULES: list[tuple[re.Pattern, callable]] = [
 ]
 
 
+# ---- phase 13: acting on what's on screen
+_ORD = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5,
+        "last": 0, "pehla": 1, "pehle": 1, "dusra": 2, "dusre": 2, "teesra": 3, "teesre": 3}
+_KEYS = {"enter": "enter", "return": "enter", "tab": "tab", "escape": "escape", "esc": "escape", "space": "space",
+         "spacebar": "space", "backspace": "backspace", "up": "up", "down": "down", "left": "left", "right": "right",
+         "page down": "page_down", "page up": "page_up", "home": "home", "end": "end",
+         "up arrow": "up", "down arrow": "down", "left arrow": "left", "right arrow": "right"}
+_KEY_RE = r"(enter|return|tab|escape|esc|space|spacebar|backspace|page down|page up|home|end|up arrow|down arrow|" \
+          r"left arrow|right arrow|up|down|left|right)"
+
+
+def _ui_target(raw: str) -> tuple[str, str]:
+    """("Download button", ", n=2") from "the second Download button"."""
+    t = raw.strip().strip("\"'").strip()
+    t = re.sub(r"^(?:on |at )?(?:the |a |that |this )?", "", t, flags=re.I)
+    n = ""
+    m = re.match(rf"^({'|'.join(_ORD)})\s+(?:one\s*)?(.*)$", t, re.I)
+    if m:
+        n, t = f", n={_ORD[m.group(1).lower()]}", m.group(2)
+    t = re.sub(r"\s+(?:on (?:the |my )?screen|on this page|here|please|for me)$", "", t, flags=re.I).strip()
+    return _q(t), n
+
+
+def _ui_clicks(how: str | None, raw: str) -> str | None:
+    """"File then Save As" -> two clicks; "the second Download button" -> one, with n=2."""
+    how = (how or "").lower().replace("-", "").replace(" ", "")
+    action = {"double": "double_click", "right": "right_click"}.get(how, "click")
+    steps = re.split(r"\s*(?:,\s*)?(?:and then|then|aur phir|phir)\s+(?:(?:click|tap)(?: on)?\s+)?", raw, flags=re.I)
+    calls = []
+    for s in steps:
+        if not s.strip() or len(s.split()) > 6:
+            return None
+        target, n = _ui_target(s)
+        if not target or target.lower() in ("it", "this", "that", "here", "there", "me"):
+            return None
+        calls.append(f'ui(action={action}, target="{target}"{n})')
+    return " ; ".join(calls)
+
+
+def _ui_type(text: str, target: str | None, enter: bool) -> str:
+    text = text.strip().strip("\"'")
+    if target:
+        tg, n = _ui_target(target)
+        return f'ui(action=type, text="{_q(text)}", target="{tg}"{n}' + (", key=enter)" if enter else ")")
+    return f'ui(action=type, text="{_q(text)}")' + (" ; ui(action=press, key=enter)" if enter else "")
+
+
+_NOT_TICKS = {"my", "for", "if", "whether", "out", "in", "on", "weather", "time", "news", "price", "prices", "status",
+              "battery", "disk", "mail", "email", "emails", "messages", "updates", "inbox", "calendar", "score", "traffic",
+              "temperature", "temps", "space", "storage", "spelling", "grammar", "it", "this", "that", "who", "what", "how"}
+
+
+def _ui_tick(target: str) -> str | None:
+    words = re.sub(r"^(?:the|a|an)\s+", "", target.strip(), flags=re.I).lower().split()
+    if not words or words[0] in _NOT_TICKS or len(words) > 5:
+        return None
+    return f'ui(action=click, target="{_ui_target(target)[0]}", kind=checkbox)'
+
+
+_ENTER = r"(?:,? (?:and|then) (?:press|hit) (enter))?"
+UI_RULES: list[tuple[re.Pattern, callable]] = [
+    (re.compile(rf"^(?:please )?(?:press|hit|tap)(?: the)? {_KEY_RE}(?: key| button)?$|^{_KEY_RE} (?:dabao|daba do|press karo)$", re.I),
+     lambda m, t: f"ui(action=press, key={_KEYS[(m.group(1) or m.group(2)).lower()]})"),
+    (re.compile(r"^(?:(?:can|could) you |please )*(?:(double|right)[- ]?)?(?:click|tap)(?: on)? (.+)$", re.I),
+     lambda m, t: _ui_clicks(m.group(1), m.group(2))),
+    (re.compile(r"^(?:please )?(?:press|hit) (?:the |on the )?(.+? (?:button|link|tab|icon))$", re.I),
+     lambda m, t: _ui_clicks(None, m.group(1))),
+    (re.compile(r"^(.+?) (?:pe|par|ko) (?:(double|right) )?click (?:karo|kar do|kardo|karna)$", re.I),
+     lambda m, t: _ui_clicks(m.group(2), m.group(1))),
+    (re.compile(r"^(.+?) (?:button )?(?:dabao|daba do)$", re.I), lambda m, t: _ui_clicks(None, m.group(1))),
+    (re.compile(r"^(?:please )?(?:tick|check|uncheck|untick) (?:the )?(.+?)(?: check ?box| box| option)?$", re.I),
+     lambda m, t: _ui_tick(m.group(1))),
+    (re.compile(rf"^(?:(?:can|could) you |please )*type (.+?)(?: (?:in|into|on) (?:the )?(.+?))?{_ENTER}$", re.I),
+     lambda m, t: _ui_type(m.group(1), m.group(2), bool(m.group(3)))),
+    (re.compile(rf"^(?:(?:can|could) you |please )*(?:enter|write|fill in|fill) (.+?) (?:in|into) (?:the )?((?:.+? )?(?:box|field|bar|input|form|search)){_ENTER}$",
+                re.I), lambda m, t: _ui_type(m.group(1), m.group(2), bool(m.group(3)))),
+    (re.compile(r"^(?:please )?copy (?:the |this |that )?(?:(error|error message|warning|message|alert)|"
+                r"(?:all )?(?:the )?(?:text|everything|all the text|words))(?: (?:on|from) (?:the |my |this )?(?:screen|page|window)"
+                r"| shown| here| on screen)?$|^(error) copy karo$|^screen (?:ka|ki) text copy karo$", re.I),
+     lambda m, t: f'ui(action=copy, target="{(m.group(1) or m.group(2)).split()[0].lower()}")' if (m.group(1) or m.group(2))
+     else "ui(action=copy)"),
+    (re.compile(r"^(?:what(?:'s| is) on (?:my |the |this )?screen|read (?:my |the |this )?screen(?: to me)?(?: out)?|"
+                r"what does (?:my |the |this )?screen say|screen par kya (?:hai|likha hai))\??$", re.I),
+     lambda m, t: "ui(action=read)"),
+    (re.compile(r"^(?:what does (?:the |this |that )?(error|message|warning|popup|dialog) say|read (?:the |this |that )?"
+                r"(error|message|warning)(?: to me| out| out loud)?|what(?:'s| is) the (error)(?: on (?:the )?screen)?|"
+                r"(error) (?:kya hai|kya likha hai|padho))\??$", re.I),
+     lambda m, t: f'ui(action=read, target="{next(g for g in m.groups() if g).lower()}")'),
+    (re.compile(r"^(?:where(?:'s| is)|find|show me|locate) (?:the )?(.+? (?:button|link|tab|icon|box|field|checkbox|switch))"
+                r"(?: on (?:the |my )?screen)?\??$|^where(?:'s| is) (?:the )?(.+?) on (?:the |my |this )?screen\??$", re.I),
+     lambda m, t: f'ui(action=find, target="{_ui_target(m.group(1) or m.group(2))[0]}")'),
+]
+
+
 # ---- phase 12: automations
 def _automate(text: str) -> str | None:
     from ..automations import split_rule
@@ -587,7 +681,7 @@ CARE_RULES: list[tuple[re.Pattern, callable]] = [
      lambda m, t: "care(action=temps)"),
 ]
 
-RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + DOCS_RULES + ORG_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
+RULES: list[tuple[re.Pattern, callable]] = AUTO_RULES + DOCS_RULES + UI_RULES + ORG_RULES + CARE_RULES + WELL_RULES + VOCAB_RULES + FOCUS_RULES + TASK_RULES + NOTE_RULES + WORKSPACE_RULES + CONTEXT_RULES + [
     (re.compile(r"^undo\b", re.I), lambda m, t: "undo()"),
     (re.compile(r"^(?!.*\btraining\b)(?:(?:hey )?jarvis,? )?(?:what(?:'s| is) the |show (?:me )?the |give me (?:the )?|get (?:me )?(?:the )?)?"
                 r"(?:(?:fastest|quickest|best|shortest) )?(?:route|way|directions?|road)(?: please)? (?:from .+ )?to .+$"
@@ -870,7 +964,7 @@ def rule_parse(text: str) -> Program | None:
             except DSLError:
                 break
     # Compound commands: split on ' and then ' / ' then ' / ' and '
-    pieces = re.split(r"\s+(?:and then|then|and)\s+(?=(?:open|launch|start|remind|move|copy|delete|remove|list|show|lock|mute|play|search|snap|maximi[sz]e|minimi[sz]e|close|take|turn|set|shut|restart|skip|pause|next|stop|enable|disable)\b)",
+    pieces = re.split(r"\s+(?:and then|then|and)\s+(?=(?:open|launch|start|remind|move|copy|delete|remove|list|show|lock|mute|play|search|snap|maximi[sz]e|minimi[sz]e|close|take|turn|set|shut|restart|skip|pause|next|stop|enable|disable|click|tap|type|press|hit|double[- ]click|right[- ]click)\b)",
                       text, flags=re.I)
     dsl = []
     for piece in pieces:

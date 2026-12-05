@@ -102,13 +102,22 @@ class OCR:
         return line_boxes(prob[: (h + 3) // STRIDE, : (w + 3) // STRIDE], h, w)
 
     def read_lines(self, gray: np.ndarray, boxes: list) -> list[str]:
+        return [t for t in self.read_boxes(gray, boxes) if t]
+
+    def lines(self, gray: np.ndarray) -> list[tuple[tuple[int, int, int, int], str]]:
+        """[(box, text)] for every readable line (phase 13: where each piece of text is on screen)."""
+        boxes = self.find(gray)
+        return [(b, t) for b, t in zip(boxes, self.read_boxes(gray, boxes)) if t]
+
+    def read_boxes(self, gray: np.ndarray, boxes: list) -> list[str]:
+        """One text per box, "" where the reader wasn't sure."""
         from PIL import Image
         from training.ocr.charset import decode_greedy
         crops = []
         for x0, y0, x1, y1 in boxes:
             c = gray[y0:y1, x0:x1]
             if c.size == 0:
-                continue
+                c = np.ones((8, 8), np.float32)
             new_w = max(8, int(round(c.shape[1] * 32 / c.shape[0] / 4)) * 4)
             new_w = min(new_w, 2048)
             img = Image.fromarray((c * 255).astype(np.uint8)).resize((new_w, 32), Image.BILINEAR)
@@ -127,7 +136,7 @@ class OCR:
                 emitted = best != 0                              # steps that produced a character
                 conf = float(np.exp(lp[j, :t].max(-1)[emitted]).mean()) if emitted.any() else 0.0
                 texts[k] = text if looks_like_text(text, conf) else ""
-        return [t for t in texts if t]
+        return texts
 
     def read(self, path: str | Path) -> str:
         from PIL import Image

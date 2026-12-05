@@ -6,7 +6,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .actions import care, control, docs, organize, files, system, training, maps, notes, workspace, tasks
+from .actions import care, control, docs, organize, ui, files, system, training, maps, notes, workspace, tasks
 from .actions.base import ActionResult, Ctx
 from .config import Config
 from .dsl.grammar import Program
@@ -26,6 +26,7 @@ REGISTRY: dict[str, Handler] = {
     "care": care.care,
     "organize": organize.organize,
     "ask_docs": docs.ask_docs,
+    "ui": ui.ui,
     "task": tasks.task,
     "open_folder": system.open_folder,
     "remind": system.remind,
@@ -81,6 +82,7 @@ class Executor:
     def run(self, prog: Program) -> RunReport:
         report = RunReport(batch_id=uuid.uuid4().hex[:12])
         ctx = Ctx(self.config, self.store, report.batch_id)
+        ctx.ask = lambda question: self.confirm(Tier.CONFIRM, question, [])     # an action asking mid-way (phase 13)
         if self.screen is not None:
             from .context import ContextError, uses_refs
             if uses_refs(prog):

@@ -13,6 +13,7 @@ class Ctx:
     store: Store
     batch_id: str
     notify: Callable[[str, str], None] = lambda title, msg: print(f"[{title}] {msg}")
+    ask: Callable[[str], bool] | None = None          # yes/no from you in the middle of an action
 
 
 @dataclass

@@ -221,6 +221,8 @@ class Persona:
             return self._plan_organize(d)
         if k == "docs":                                   # phase 36
             return self._plan_docs(d)
+        if k == "ui":                                     # phase 13
+            return self._plan_ui(d)
         if k == "tasks":
             return self._plan_tasks(d)
         if k == "gaming":
@@ -402,6 +404,48 @@ class Persona:
     def _mins(m: float) -> str:
         from ..focus import fmt_left
         return fmt_left(int(m * 60))
+
+    def _plan_ui(self, d: dict) -> tuple[str, dict]:
+        op = d["op"]
+        app = d.get("app") or "that window"
+        name = d.get("name") or d.get("target") or "it"
+        if d.get("dry"):
+            what = {"click": f"click {d['target']}", "double_click": f"double-click {d['target']}",
+                    "right_click": f"right-click {d['target']}", "type": f"type \"{d['text']}\"",
+                    "press": f"press {d.get('key')}", "copy": "copy from the screen", "read": "read the screen",
+                    "find": f"find {d['target']}"}.get(op, op)
+            return "", {"summary": f"I'd {what}."}
+        if op == "clicked":
+            return "ui_clicked", {"name": name, "app": app}
+        if op == "typed":
+            return ("ui_typed" if d.get("into") else "ui_typed_here"), {"into": d.get("into", ""), "app": app}
+        if op == "pressed":
+            return "ui_pressed", {"keyname": str(d.get("key", "")).replace("_", " ")}
+        if op == "copied":
+            said = " ".join(d["said"].split())
+            if d.get("what") == "error":
+                return "ui_copied_error", {"text": said[:160] + ("..." if len(said) > 160 else "")}
+            return "ui_copied_text", {"count": self._num(d["chars"], False), "app": app}
+        if op == "read":
+            said = d["said"].strip()
+            return "ui_read", {"text": said[:500] + ("..." if len(said) > 500 else ""), "app": app}
+        if op == "found":
+            return "ui_found", {"Name": name[:1].upper() + name[1:], "where": d.get("where") or "middle", "app": app}
+        if op == "not_found":
+            close = [c for c in d.get("close", []) if c][:2]
+            hint = f" Did you mean {' or '.join(chr(34) + c + chr(34) for c in close)}?" if close else ""
+            return "ui_not_found", {"target": d.get("target") or "that", "app": app, "hint": hint}
+        if op == "ambiguous":
+            return "ui_ambiguous", {"count": self._num(d["count"], False), "name": d.get("name") or d.get("target")}
+        if op == "declined":
+            return "ui_declined", {"name": name}
+        if op == "no_error":
+            return "ui_no_error", {"app": app}
+        if op == "no_eyes":
+            return "ui_no_eyes", {}
+        if op == "no_window":
+            return "ui_no_window", {}
+        return "ui_nothing", {"app": app}
 
     def _plan_docs(self, d: dict) -> tuple[str, dict]:
         op = d["op"]

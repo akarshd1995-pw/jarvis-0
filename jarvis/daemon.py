@@ -1649,6 +1649,19 @@ def main() -> None:
         if items:
             ReviewWindow(bar.root, ReviewSession(jarvis.usage, items, jarvis.review_parse), on_done=jarvis.review_done)
     jarvis.hooks["review"] = lambda: bar.post("call", open_review)
+    from .screen import desktop as screen_desk                 # phase 13: out of the way while clicking; a marker
+
+    def bar_aside(away: bool) -> None:
+        done = threading.Event()
+        bar.post("call", lambda: (bar.step_aside(away), done.set()))
+        done.wait(1.5)
+        time.sleep(0.3 if away else 0.1)                       # let it disappear before the screenshot
+
+    def mark(box) -> None:
+        from .ui import highlight
+        bar.post("call", lambda: highlight.show(bar.root, box))
+        time.sleep(0.45)
+    screen_desk.HOOKS.update(aside=bar_aside, highlight=mark)
     from .actions.control import remember_foreground
 
     def on_hotkey():

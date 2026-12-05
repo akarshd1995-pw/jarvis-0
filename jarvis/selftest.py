@@ -45,6 +45,7 @@ DRY = {
     "automation": "automation(action=list)",
     "organize": "organize(action=large)",
     "ask_docs": 'ask_docs(question="when is the rent due")',
+    "ui": 'ui(action=click, target="Submit")',
 }
 LIVE_ACTIONS = {"list_files", "move_files", "copy_files", "delete_files", "remind", "search_memory", "undo",
                 "open_result", "note", "find_notes", "delete_note"}
@@ -211,6 +212,25 @@ def run(log=print) -> list[Check]:
                 MI.close(cfg.data_dir)
                 return "5th of every month" in r and any("rent_agreement" in x["title"] for x in rows), r[:160]
             check("answers a question from your documents", doc_answer)
+
+            def screen_steps():                              # phase 13: on a pretend window, never your real screen
+                import numpy as np
+                from .actions import ui as UI
+                from .screen.desktop import FakeDesktop
+                fd = FakeDesktop(np.full((300, 500, 3), 255, np.uint8),
+                                 [((20, 10, 50, 24), "File"), ((210, 205, 255, 219), "Submit"),
+                                  ((20, 100, 80, 114), "Search"), ((30, 130, 120, 144), "Type here"),
+                                  ((20, 250, 240, 264), "Error: upload failed")],
+                                 [("button", 0.9, (200, 198, 265, 226)), ("input", 0.9, (20, 122, 300, 152))])
+                UI.DESKTOP = fd
+                try:
+                    ok = reply_ok("type selftest in the search box")[0] and reply_ok("click Submit")[0] and \
+                        reply_ok("copy the error")[0]
+                    return (ok and fd.typed == ["selftest"] and fd.clicks[-1][:2] == (332, 262)
+                            and fd.clipboard == "Error: upload failed"), f"{fd.clicks} {fd.typed} {fd.clipboard!r}"
+                finally:
+                    UI.DESKTOP = None
+            check("screen: types in a box, clicks a button, copies the error", screen_steps)
 
             # notes and journal (phase 30)
             def notes():

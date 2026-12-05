@@ -420,6 +420,15 @@ class CommandBar:
         if not visible:
             T.fade(r, 0.97)
 
+    def step_aside(self, away: bool) -> None:
+        """Phase 13: out of the way while Jarvis looks at and clicks in your window; back for a question."""
+        if away:
+            self.away = True
+            self.root.withdraw()
+        else:
+            self.away = False
+            self.show()
+
     def hide(self):
         if self._pending_confirm is not None:
             self._answer(False)
@@ -928,6 +937,10 @@ class CommandBar:
         return "break"
 
     def _finish(self, result: str):
+        if getattr(self, "away", False):            # it stepped aside to click: answer with a note, keep focus where it is
+            self.away = False
+            reply = self._split(result)[0] or result
+            Toast(self.root, self.name, reply[:400], T.ACCENT, seconds=8)
         self.busy = False
         self.entry.configure(state="normal")
         self.entry.delete(0, "end")

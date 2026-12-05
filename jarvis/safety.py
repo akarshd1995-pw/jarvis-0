@@ -36,6 +36,7 @@ ACTION_TIERS: dict[str, Tier] = {
     "automate": Tier.SAFE,
     "organize": Tier.SAFE,
     "ask_docs": Tier.SAFE,
+    "ui": Tier.SAFE,                       # clicks that send, pay, delete, sign out... ask first (in the action)
     "automation": Tier.SAFE,
     "breaks": Tier.SAFE,                    # teaching a nickname; undo forgets it                     # deleting one asks first (below); everything can be undone
     "gaming": Tier.SAFE,                # start / save / list; close and delete ask first (below)      # always asks, showing which note; undo brings it back

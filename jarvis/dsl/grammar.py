@@ -121,6 +121,13 @@ SCHEMA: dict[str, dict] = {
                       "enum": {"action": ["sort", "duplicates", "large", "learn"]}},
     "automate":      {"args": {"when": "str", "do": "str"}, "required": ["when", "do"]},                 # phase 12
     "ask_docs":      {"args": {"question": "str"}, "required": ["question"]},                            # phase 36
+    "ui":            {"args": {"action": "ident", "target": "str", "text": "str", "kind": "ident", "n": "int",   # phase 13
+                               "key": "ident"}, "required": ["action"],
+                      "enum": {"action": ["click", "double_click", "right_click", "type", "press", "copy", "read", "find"],
+                               "kind": ["button", "input", "checkbox", "toggle", "link", "tab", "dropdown", "menu_item",
+                                        "alert", "text"],
+                               "key": ["enter", "tab", "escape", "space", "backspace", "up", "down", "left", "right",
+                                       "home", "end", "page_down", "page_up"]}},
     "automation":    {"args": {"action": "ident", "name": "str"}, "required": ["action"],
                       "enum": {"action": ["list", "pause", "resume", "delete", "run", "history"]}},
     "care":          {"args": {"action": "ident", "what": "ident", "name": "str"}, "required": ["action"],   # phase 37

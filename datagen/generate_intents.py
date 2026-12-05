@@ -1037,7 +1037,7 @@ def gen_mood(c: Ctx):
 # What a model trained on this data has learned beyond plain actions. Jarvis reads this from the model
 # files and only uses its hand-written rules/repairs for what the model has NOT learned.
 TEACHES = ["play_modes", "copy_names", "mood", "briefing", "file_categories", "new_folder", "system_control",
-           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads", "organizer", "doc_answers"]
+           "training_control", "song_suffix", "self_improve", "memory_filters", "maintenance", "directions", "usage_review", "context_refs", "notes", "workspaces", "focus_gaming", "tasks", "your_words", "wellbeing", "system_care", "automations", "care_downloads", "organizer", "doc_answers", "screen_actions"]
 
 
 # ---------------------------------------------------------------- directions (routes, travel time)
@@ -1792,7 +1792,105 @@ def gen_ask_docs(c: Ctx):
         text = c.T(DOC_ASK).format(q=qq, d=d)
     if rng.random() < 0.2:
         text += "?"
-    return dsl_call("ask_docs", {"question": q(text.rstrip("?"))}), text, {}
+    q_text = text.rstrip("?")
+    return dsl_call("ask_docs", {"question": q(q_text)}), slot(q_text) + text[len(q_text):], {}
+
+
+# ---------------------------------------------------------------- acting on the screen (phase 13)
+UI_TARGETS = ["Submit", "Save", "Sign in", "Next", "Continue", "OK", "Cancel", "Download", "Install", "Settings", "Log in",
+              "Accept", "Apply", "Done", "Skip", "Retry", "Search", "Upload", "Share", "Edit", "File", "View", "Help",
+              "New folder", "Create account", "Get started", "Learn more", "Subscribe", "Play", "Join meeting",
+              "Allow", "Yes", "No", "Close", "Open", "Export", "Start", "Update", "Reply", "Compose", "Send",
+              "Add to cart", "Buy now", "Downloads", "History", "Profile", "General", "Advanced", "Privacy"]
+UI_KIND = [("button", ""), ("button", " button"), ("link", " link"), ("tab", " tab"), ("button", "")]
+UI_CLICK = frames("UI_CLICK", [
+    "click {t}", "click on {t}", "click the {t}", "tap {t}", "click on the {t}", "press the {t}",
+    "can you click {t}",                                              # 6 val_ood
+    "please tap on {t}",                                              # 7 test_ood
+    "hit the {t}", "click {t} for me", "please click {t}", "can you tap {t}", "click {t} please", "tap the {t}",
+    "can you click on the {t}",                                       # val_ood
+    "click on {t} please",                                            # test_ood
+])
+UI_CLICK_HI = ["{t} pe click karo", "{t} par click karo", "{t} dabao", "{t} pe click kar do"]
+UI_TYPE = frames("UI_TYPE", [
+    "type {x} in the {f}", "type {x} into the {f}", "type {x} in {f}", "enter {x} in the {f}", "write {x} in the {f}",
+    "type {x} into {f}",
+    "can you type {x} in the {f}",                                    # 6 val_ood
+    "please type {x} into the {f}",                                   # 7 test_ood
+    "fill in {x} in the {f}", "type {x} in the {f} please", "enter {x} into the {f}", "can you type {x} into {f}",
+    "type {x} on the {f}", "write {x} into the {f}",
+    "can you enter {x} in the {f}",                                   # val_ood
+    "please write {x} in the {f}",                                    # test_ood
+])
+UI_FIELDS = ["search box", "search bar", "email field", "password box", "message box", "name field", "address bar",
+             "comment box", "username field", "search", "chat box", "subject field"]
+UI_TEXTS = ["lofi beats", "hello", "akarsh", "jarvis", "rent agreement", "good morning", "python tutorial", "bengaluru",
+            "see you tomorrow", "invoice", "weather today", "ok thanks", "test@example.com", "9876543210"]
+UI_ORD = [("first", 1), ("second", 2), ("third", 3), ("last", 0), ("2nd", 2)]
+UI_COPY = ["copy the error", "copy the error on screen", "copy the error message", "copy this error", "copy the warning",
+           "copy all the text on screen", "copy the text on screen", "copy everything on screen", "error copy karo"]
+UI_READ = [("what's on my screen", None), ("read the screen", None), ("what does my screen say", None),
+           ("read my screen to me", None), ("screen par kya likha hai", None), ("what does the error say", "error"),
+           ("read the error", "error"), ("what's the error", "error"), ("what does this message say", "error"),
+           ("error kya hai", "error")]
+UI_KEYS = [("press enter", "enter"), ("hit enter", "enter"), ("press escape", "escape"), ("press tab", "tab"),
+           ("hit the enter key", "enter"), ("press space", "space"), ("press backspace", "backspace"),
+           ("press the down arrow", "down"), ("enter dabao", "enter"), ("press page down", "page_down"), ("hit esc", "escape")]
+UI_FIND = ["where is the {t} button", "where's the {t} button", "find the {t} button", "show me the {t} button",
+           "where is {t} on the screen", "where's the {t} link"]
+UI_TICK = ["tick {t}", "check {t}", "untick {t}", "uncheck {t}", "tick the {t} box", "check the {t} checkbox"]
+UI_CHECKS = ["Remember me", "I agree to the terms", "Keep me signed in", "Show password", "Send me updates", "Dark mode"]
+
+
+def gen_ui(c: Ctx):
+    rng = c.rng
+    r = rng.random()
+    if r < 0.4:                                                      # click
+        t = rng.choice(UI_TARGETS)
+        kind, word = rng.choice(UI_KIND)
+        n = ""
+        said = t + word
+        if rng.random() < 0.15:
+            o, k = rng.choice(UI_ORD)
+            said, n = f"{o} {t}{word}", f", n={k}"
+        if c.hing and not n:
+            return f'ui(action=click, target={q(t)})', rng.choice(UI_CLICK_HI).format(t=slot(t)), {}
+        how = rng.random()
+        tpl = c.T(UI_CLICK)
+        if how < 0.08:
+            return f'ui(action=double_click, target={q(t + word)})', f"double click {slot(t + word)}", {}
+        if how < 0.14:
+            return f'ui(action=right_click, target={q(t + word)})', f"right click {slot(t + word)}", {}
+        said = (said[:-len(t + word)] if n else "") + slot(t + word)
+        return f'ui(action=click, target={q(t + word)}{n})', tpl.format(t=said), {}
+    if r < 0.6:                                                      # type
+        x, f = rng.choice(UI_TEXTS), rng.choice(UI_FIELDS)
+        text = c.T(UI_TYPE).format(x=slot(x), f=slot(f))
+        if rng.random() < 0.25:
+            text += rng.choice([" and press enter", " then press enter", " and hit enter"])
+            return f'ui(action=type, text={q(x)}, target={q(f)}, key=enter)', text, {}
+        return f'ui(action=type, text={q(x)}, target={q(f)})', text, {}
+    if r < 0.68:
+        x = rng.choice(UI_TEXTS)
+        return f'ui(action=type, text={q(x)})', f"type {slot(x)}", {}
+    if r < 0.78:
+        text = rng.choice(UI_COPY)
+        word = next((w for w in ("error", "warning") if w in text), None)
+        return (f'ui(action=copy, target="{word}")' if word else "ui(action=copy)"), text, {}
+    if r < 0.86:
+        text, tg = rng.choice(UI_READ)
+        word = next((w for w in ("error", "message") if w in text), None)
+        return (f'ui(action=read, target="{word}")' if tg else "ui(action=read)"), text, {}
+    if r < 0.92:
+        text, k = rng.choice(UI_KEYS)
+        return f"ui(action=press, key={k})", text, {}
+    if r < 0.96:
+        t = rng.choice(UI_TARGETS)
+        tpl = rng.choice(UI_FIND)
+        tg = f"{t} button" if "button" in tpl else f"{t} link" if "link" in tpl else t
+        return f'ui(action=find, target={q(tg)})', tpl.replace("{t} button", "{t}").replace("{t} link", "{t}").format(t=slot(tg)), {}
+    t = rng.choice(UI_CHECKS)
+    return f'ui(action=click, target={q(t)}, kind=checkbox)', rng.choice(UI_TICK).format(t=slot(t)), {}
 
 
 # ---------------------------------------------------------------- automations (phase 12)
@@ -2083,7 +2181,7 @@ GENERATORS = [
     (gen_remind, 15), (gen_open_app, 10), (gen_open_url, 8), (gen_open_folder, 5),
     (gen_system, 7), (gen_search, 6), (gen_search_web, 8), (gen_play, 12),
     (gen_window, 6), (gen_desktop, 3), (gen_media, 5), (gen_brightness, 3), (gen_set_volume, 3), (gen_radio, 3),
-    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4), (gen_ask_docs, 4),
+    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4), (gen_ask_docs, 4), (gen_ui, 5),
 ]
 _FNS, _WEIGHTS = zip(*GENERATORS)
 

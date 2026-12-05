@@ -46,7 +46,7 @@ class ReplyModel:
 
     def knows_key(self, key: str) -> bool:
         """Only speak for reply types it learned; newer ones use the templates (never an outdated sentence)."""
-        if key.startswith("docs_"):                 # answers from your documents are quoted exactly, never rephrased
+        if key.startswith(("docs_", "ui_")):                 # answers from your documents are quoted exactly, never rephrased
             return False
         if self.keys is not None:
             return key in self.keys

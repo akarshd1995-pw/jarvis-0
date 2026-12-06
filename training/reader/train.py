@@ -45,7 +45,7 @@ def main(argv=None) -> int:
     ap.add_argument("--no-squad", action="store_true")
     ap.add_argument("--tokenizer", type=Path, default=Path("checkpoints/lm_tokenizer.json"))
     ap.add_argument("--out", type=Path, default=Path("checkpoints/lm_reader.pt"))
-    ap.add_argument("--steps", type=int, default=12000)
+    ap.add_argument("--steps", type=int, default=20000)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--max-len", type=int, default=512)
     ap.add_argument("--lr", type=float, default=1e-4)
@@ -63,20 +63,21 @@ def main(argv=None) -> int:
         generate_docs_qa.main(["--n", str(args.n_docs), "--out", str(args.docs)])
         stamp.write_text(VERSION)
     rows = [json.loads(line) for line in open(args.docs / "train.jsonl", encoding="utf-8")]
+    squad_rows: list[dict] = []
     squad_dev = None
     if not args.no_squad:
         try:
             from training.reader import squad
             files = squad.download(args.squad)
             sq = squad.examples(files["train"], seed=args.seed)
-            rows += sq
+            squad_rows = sq
             squad_dev = files["dev"]
             log(f"added {len(sq):,} SQuAD 2.0 questions (CC BY-SA 4.0)")
         except Exception as e:                                   # offline is fine: documents alone
             log(f"SQuAD not available ({e}); training on the practice documents only")
     random.Random(args.seed).shuffle(rows)
     val = encode_rows([json.loads(line) for line in open(args.docs / "val.jsonl", encoding="utf-8")], tok, args.max_len)
-    log(f"{len(rows):,} training questions, {len(val):,} for validation, {args.steps} steps")
+    log(f"{len(rows):,} practice-document questions + {len(squad_rows):,} SQuAD (half each), {len(val):,} for validation, {args.steps} steps")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model, _ = load_checkpoint(args.base, device)
     opt = torch.optim.AdamW(model.param_groups(0.01), lr=args.lr, betas=(0.9, 0.95), fused=device.type == "cuda")
@@ -87,7 +88,9 @@ def main(argv=None) -> int:
     def sample(n):                       # encoded as needed: a few hundred thousand questions needn't wait up front
         out = []
         while len(out) < n:
-            out += encode_rows([rng.choice(rows)], tok, args.max_len)
+            # half general reading (SQuAD: any text, any question), half your kind of documents
+            pool = squad_rows if squad_rows and rng.random() < 0.5 else rows
+            out += encode_rows([rng.choice(pool)], tok, args.max_len)
         return out
 
     def batch_loss(examples):
@@ -128,7 +131,7 @@ def main(argv=None) -> int:
     (folder / "reader.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     log("exported checkpoints/lm_reader.npz; grading it through the runtime Jarvis uses (a few minutes)...")
     res, samples = grade(folder, args.docs / "test.jsonl", squad_dev)
-    meta.update(ready=res["ready"], eval=res)
+    meta.update(ready=res["ready"], eval=res, show_at=res["show_at"])
     (folder / "reader.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     state.update(stage="done", eval=res)
     for s in samples:
@@ -136,6 +139,8 @@ def main(argv=None) -> int:
     print(f"best score = {res['exact']:.3f}", flush=True)
     log(f"new document types {res['exact_new_types']:.0%}, new layouts {res['exact_new_layouts']:.0%}; "
         f"misses: {res['misses']}; near-misses fixed from the document's words: {res['snapped']}")
+    log(f"answers shown when at least {res['show_at']:.2f} sure: {res['shown']:.0%} of its answers, "
+        f"{(res['shown_right'] or 0):.0%} of them right; below that Jarvis quotes the passage")
     log(f"exact {res['exact']:.0%} (bar {BAR['exact']:.0%})  abstains when it should {res['abstain']:.0%} "
         f"(bar {BAR['abstain']:.0%})  answered when it shouldn't {res['false']:.0%} (max {BAR['false_max']:.0%})"
         + (f"  SQuAD exact {res['squad_exact']:.0%}" if res["squad_exact"] is not None else ""))

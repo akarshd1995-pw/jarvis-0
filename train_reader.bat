@@ -1,6 +1,6 @@
 @echo off
 REM Phase 36: the document reader. Fine-tunes your pretrained Jarvis-LM base to answer questions from your files.
-REM Needs train_lm.bat to have finished pretraining (checkpoints\lm_pretrain.pt). About 30-60 minutes on the RTX 5070.
+REM Needs train_lm.bat to have finished pretraining (checkpoints\lm_pretrain.pt). About 45 minutes on the RTX 5070.
 REM Watch progress in another window:  Get-Content checkpoints\reader_log.txt -Wait -Tail 5
 call .venv\Scripts\activate
 if not exist checkpoints\lm_pretrain.pt (

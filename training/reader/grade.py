@@ -18,6 +18,23 @@ from pathlib import Path
 BAR = {"exact": 0.65, "abstain": 0.7, "false_max": 0.25}
 
 
+def calibrate(confs: list[tuple[float, bool]], want: float = 0.9) -> dict:
+    """The lowest confidence at which at least `want` of the answers shown would be right (Jarvis quotes a passage
+    below it), and how many answers would still be shown."""
+    if not confs:
+        return {"show_at": 0.85, "shown_right": None, "shown": 0.0}
+    pts = sorted(confs, key=lambda c: -c[0])
+    best = None
+    right = 0
+    for k, (c, ok) in enumerate(pts, 1):
+        right += ok
+        if right / k >= want:
+            best = (c, right / k, k / len(pts))
+    if best is None:
+        return {"show_at": 0.99, "shown_right": None, "shown": 0.0}
+    return {"show_at": round(max(0.5, min(0.99, best[0])), 3), "shown_right": round(best[1], 3), "shown": round(best[2], 3)}
+
+
 def grade(folder: Path, docs_test: Path, squad_dev: Path | None = None, n: int = 200, n_squad: int = 100,
           seed: int = 3) -> tuple[dict, list[str]]:
     from jarvis.docqa import Passage, Reader
@@ -37,10 +54,13 @@ def grade(folder: Path, docs_test: Path, squad_dev: Path | None = None, n: int =
     why = {"said_not_here": 0, "not_in_document": 0, "wrong_words": 0}   # how answerable questions were missed
     abst, abst_n, false = 0, 0, 0
     samples = []
+    confs: list[tuple[float, bool]] = []                        # (how sure, right) for every answer it gave
     for r in rows:
         ps = [Passage(t, "", x, None, 1.0) for t, x in r["passages"]]
         before = dict(reader.stats)
-        got = reader.answer(r["question"], ps)
+        got = reader.answer(r["question"], ps, gate=False)
+        if got is not None and group == "docs":
+            confs.append((got[2], r["answer"] is not None and norm(got[0]) == norm(r["answer"])))
         said = got[0] if got else None
         group = "squad" if r.get("kind") == "squad" else "docs"
         if r["answer"] is not None and group == "docs":
@@ -70,6 +90,7 @@ def grade(folder: Path, docs_test: Path, squad_dev: Path | None = None, n: int =
            "exact_new_types": round(split["new_types"][1] / max(1, split["new_types"][0]), 3),
            "exact_new_layouts": round(split["new_layouts"][1] / max(1, split["new_layouts"][0]), 3),
            "misses": why, "snapped": reader.stats.get("snapped", 0)}
+    res.update(calibrate(confs))
     res["ready"] = res["exact"] >= BAR["exact"] and res["abstain"] >= BAR["abstain"] and res["false"] <= BAR["false_max"]
     return res, samples
 
@@ -81,7 +102,7 @@ def main(argv=None) -> int:
         print(s)
     print(json.dumps(res, indent=1))
     meta = json.loads((folder / "reader.json").read_text(encoding="utf-8"))
-    meta.update(ready=res["ready"], eval=res)
+    meta.update(ready=res["ready"], eval=res, show_at=res["show_at"])
     (folder / "reader.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return 0 if res["ready"] else 5
 

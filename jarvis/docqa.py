@@ -217,8 +217,10 @@ class Reader:
             logits, cache = self.dec.forward([tok], cache)
         return self.tok.decode(out).strip(), (sum(lp) / len(lp) if lp else 0.0)
 
-    def answer(self, question: str, passages: list[Passage]) -> tuple[str, Passage, float] | None:
-        """The answer and the passage it is in, or None (not in these passages, or not word for word)."""
+    def answer(self, question: str, passages: list[Passage], gate: bool = True) -> tuple[str, Passage, float] | None:
+        """The answer and the passage it is in, or None (not in these passages, not word for word, or - with gate -
+        less sure than show_at: below it, at least one in ten shown answers would be wrong, so a passage is shown
+        instead). show_at is chosen when the reader is graded; 0.85 until then."""
         t0 = time.perf_counter()
         try:
             text, lp = self.read(question, [(p.title, p.text) for p in passages])
@@ -233,12 +235,17 @@ class Reader:
                     return None
                 i, text = near                              # its words, as the document has them
                 self.stats["snapped"] = self.stats.get("snapped", 0) + 1
+            conf = round(math.exp(lp), 3)
+            if gate and conf < float(self.meta.get("show_at", SHOW_AT)):
+                self.stats["unsure"] = self.stats.get("unsure", 0) + 1
+                return None
             self.stats["answers"] += 1
-            return text, passages[i], round(math.exp(lp), 3)
+            return text, passages[i], conf
         finally:
             self.stats["ms"] = round((time.perf_counter() - t0) * 1000, 1)
 
 
+SHOW_AT = 0.85            # 2026-12-06, your documents: every right answer was >= 0.88; wrong ones 0.47-0.76 (two higher)
 _READER: dict = {}
 _LOCK = threading.Lock()
 

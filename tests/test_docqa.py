@@ -318,3 +318,18 @@ def test_rare_words_outweigh_repeated_ones():
     resume = "Veritas: payment recovery agent validated with 825 tests across 8 merchant runs."
     ps = rank("how many tests does Veritas have", [("notes.txt", "a", notes), ("resume.pdf", "b", resume)])
     assert ps[0].title == "resume.pdf"
+
+
+def test_unsure_answers_become_passages_and_the_cutoff_is_calibrated():
+    from jarvis.docqa import Passage, Reader
+    from training.reader.grade import calibrate
+    r = Reader(None, None, {"show_at": 0.85})
+    ps = [Passage("resume.pdf", "x", "Veritas validated with 825 tests in 13 runs", None, 1.0)]
+    r.read = lambda q, p, max_new=28: ("13", -0.65)                      # exp(-0.65) = 0.52 sure
+    assert r.answer("how many tests does Veritas have", ps) is None and r.stats["unsure"] == 1
+    assert r.answer("how many tests does Veritas have", ps, gate=False)[0] == "13"
+    r.read = lambda q, p, max_new=28: ("825", -0.02)
+    assert r.answer("how many tests does Veritas have", ps)[0] == "825"
+    cal = calibrate([(0.99, True), (0.97, True), (0.9, True), (0.8, False), (0.6, False), (0.95, True)])
+    assert cal["show_at"] == 0.9 and cal["shown_right"] == 1.0
+    assert calibrate([])["show_at"] == 0.85

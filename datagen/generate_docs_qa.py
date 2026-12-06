@@ -21,7 +21,7 @@ import random
 import re
 from pathlib import Path
 
-VERSION = "3"           # bump when the documents change: train_reader.bat writes them again
+VERSION = "4"           # bump when the documents change: train_reader.bat writes them again
 
 FIRST = ["Akash", "Priya", "Rohan", "Neha", "Arjun", "Ananya", "Vikram", "Meera", "Kabir", "Sara", "Ishaan", "Riya",
          "Aditya", "Kavya", "Siddharth", "Pooja", "Rahul", "Divya", "Karthik", "Sneha", "Manoj", "Lakshmi", "Farhan",
@@ -442,6 +442,54 @@ DOCS.update({
             "company": ["where did {name} intern", "which company was the internship at", "internship kahan ki"]}},
 })
 
+THINGS = ["approved clips", "PNG files", "tests", "teams", "customers", "plants", "integrations", "endpoints", "modules",
+          "connectors", "evaluations", "sensors", "stores", "languages", "screens", "users", "partners", "repos"]
+KINDS = ["a niche IGA vendor", "an open-source database", "a payments startup", "a streaming voice agent",
+         "a desktop pet app", "a weather forecasting method", "a logistics platform", "an identity governance platform",
+         "a mobile game", "a research prototype", "a robotics kit", "a budgeting tool"]
+LISTS = ["TOTP, SMS OTP, Email OTP and challenge questions", "ERP, MES, PLM, QMS and CMMS", "Python, Go and Rust",
+         "Windows, macOS and Linux", "UPI, cards and net banking", "Slack, Teams and email", "PDF, DOCX and TXT",
+         "English, Hindi and Kannada", "SSO, MFA and RBAC", "GPS, Wi-Fi and Bluetooth"]
+FEATURES = ["MFA methods", "applications", "languages", "platforms", "payment options", "channels", "file types",
+            "security features", "input methods"]
+ENTITIES = ["Tuebora", "Pallet", "Veritas", "Kokoro", "Kairos", "Nimbus", "Orion", "Atlas", "Helix", "Quanta", "Sable",
+            "Vertex", "Lumen", "Ferro"]
+DOCS["project notes"] = {
+    "titles": ["{name} overview.pdf", "{name}_notes.txt", "# {name} - Phase {n}.txt", "{name} use cases.pdf"],
+    "fields": lambda r: (lambda things, feat: {
+        "name": r.choice(ENTITIES), "kind": r.choice(KINDS), "count": f"{r.randint(2, 999):,}" if r.random() < 0.9 else
+        f"{r.randint(1000, 99999):,}", "things": things, "feature": feat, "list": r.choice(LISTS),
+        "percent": f"{r.randint(5, 99)}%", "targets": r.choice(["precipitation targets", "test cases", "regions", "queries",
+                                                                "stores", "forecasts"]),
+        "latency": f"{r.randint(20, 2000)} ms", "rivals": f"{r.randint(3, 60)} teams",
+        "stage": f"Stage {r.randint(1, 9)}{r.choice(['', 'A', 'B'])}", "size": f"{r.choice([64, 128, 220, 256, 512])}×"
+        f"{r.choice([64, 128, 220, 256, 512])}", "version": f"v{r.randint(1, 9)}.{r.randint(0, 20)}",
+        "year": str(r.randint(2019, 2027))})(r.choice(THINGS), r.choice(FEATURES)),
+    "layouts": [
+        "Overview {name} is {kind}. {name}'s platform is a dynamic solution released in {year}. It supports {list} as "
+        "{feature}. {stage}: install all {count} {things} at {size} each. {f}",
+        "# {name} — {stage} ({version}) GOAL Ship the build. INSTALL ALL {count} {THINGS} Use {size} frames only. "
+        "Supported {feature}: {list}. Skill improved for {percent} of {targets}. {f}",
+        "{name} | {kind} | {version} • Built in {year} and validated with {count} {things}. • Median latency {latency}. "
+        "• Beat {rivals} in the {year} competition. • {feature}: {list}. {f}",
+        "In {year}, {name}, {kind}, was deployed across {count} {things}. It improved skill for {percent} of {targets} and "
+        "outperformed {rivals} worldwide. Step {stage}: export icons at {size}. {f}"],
+    "extra": {"THINGS": lambda v: v["things"].upper()},
+    "questions": {
+        "count": ["how many {things} does {name} have", "how many {things} are there", "how many {things} were used",
+                  "{name} mein kitne {things} hain", "what is the number of {things}", "how many {things} are planned",
+                  "how many {things} in {name}", "count of {things}"],
+        "kind": ["what kind of company is {name}", "what is {name}", "what type of product is {name}", "{name} kya hai",
+                 "describe {name} in a word", "what sort of thing is {name}", "what is {name} exactly"],
+        "list": ["which {feature} does {name} support", "what {feature} are supported", "which {feature} are there",
+                 "{name} kaunse {feature} support karta hai", "list the {feature}", "what are the supported {feature}"],
+        "percent": ["for what percentage of {targets} did it improve", "what percent of {targets} improved",
+                    "kitne percent {targets} improve hue", "what share of {targets} got better"],
+        "latency": ["what is the latency of {name}", "how fast is {name}", "latency kitni hai", "what's the median latency"],
+        "rivals": ["how many teams did {name} beat", "how many teams did it outperform", "kitni teams ko haraya",
+                   "how many rivals were beaten"],
+        "year": ["when was {name} built", "which year was it deployed", "kis saal bana"]}}
+
 HELD_DOCS = {"loan statement", "hotel booking"}        # whole document types the reader never trains on
 
 
@@ -573,6 +621,15 @@ LABELS = {
     "metric": ["Result", "Scale", "Validated with", "Impact", "Reached", "Numbers", "Outcome", "Metric"],
     "award": ["Award", "Achievement", "Rank", "Result", "Prize", "Placed", "Honour", "Position"],
     "event": ["Event", "Competition", "Hackathon", "Contest", "At", "Venue", "Challenge", "Program"],
+    "kind": ["Category", "Type", "What it is", "Segment", "Kind", "Positioning", "Class", "Domain"],
+    "count": ["Count", "Total", "Number", "Quantity", "How many", "Units", "Size of set", "No."],
+    "list": ["Supported", "Supports", "Options", "Includes", "Covers", "Available", "Works with", "Compatible"],
+    "percent": ["Improved", "Share", "Coverage", "Percent", "Gain", "Better for", "Improved for", "Rate"],
+    "latency": ["Latency", "p50", "Response time", "Median latency", "Speed", "Delay", "Round trip", "Time to reply"],
+    "rivals": ["Beat", "Outperformed", "Rivals beaten", "Competition", "Ahead of", "Won against", "Ranked above", "Beat teams"],
+    "stage": ["Stage", "Step", "Phase", "Milestone", "Section", "Part", "Task", "Checkpoint"],
+    "size": ["Size", "Frame", "Dimensions", "Resolution", "Canvas", "Pixels", "Icon size", "Format"],
+    "version": ["Version", "Build", "Release", "Rev", "v", "Edition", "Tag", "Revision"],
 }
 STYLES = ["lines", "colon_lines", "pipes", "dashes", "table", "sentences", "spaced", "bullets"]
 
@@ -581,13 +638,17 @@ def form_text(rng: random.Random, kind: str, v: dict, split: str) -> str:
     test = split == "test"
     styles = STYLES[-2:] if test else STYLES[:-2]
     style = rng.choice(styles)
-    fields = [k for k, x in v.items() if x is not None]
+    fields = [k for k, x in v.items() if x is not None and k not in ("things", "feature", "targets")]
     rng.shuffle(fields)
     parts = []
     for k in fields:
         names = LABELS.get(k, [k.replace("_", " ").title()])
         names = [n for i, n in enumerate(names) if (i % 4 == 3) == test] or names
         lab = rng.choice(names)
+        if kind == "project notes":                     # "Approved clips: 13", "MFA methods: TOTP, ...", "Name: Pallet"
+            lab = {"count": str(v.get("things", lab)).capitalize(), "list": str(v.get("feature", lab)).capitalize(),
+                   "percent": f"Improved {v.get('targets', '')}".strip(), "name": rng.choice(["Name", "Product", "Project"])
+                   }.get(k, lab)
         lab = lab.upper() if rng.random() < 0.15 else lab
         val = v[k]
         parts.append({"lines": f"{lab}: {val}", "colon_lines": f"{lab} : {val}", "pipes": f"{lab} {val}",
@@ -642,6 +703,8 @@ def question_for(rng: random.Random, kind: str, field: str, split: str, values: 
     v = dict(values or {})
     if "metric" in v:
         v["unit"] = str(v["metric"]).split(" ", 1)[-1].split()[0]
+    if "things" in v:                                            # "how many {things}": the words, not the number
+        v["things"] = str(v["things"])
     if "sender" in v and rng.random() < 0.5:                      # people often say just the name, initials dropped
         v["sender"] = re.sub(r"^[A-Z]\. ", "", str(v["sender"]))
     q = q.format_map(_Fill({k: str(x) for k, x in v.items()}))

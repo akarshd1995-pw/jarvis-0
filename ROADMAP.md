@@ -66,7 +66,7 @@ Status: ✅ done · 🔨 in progress · ⬜ planned
 ## Stage F: Voice
 | # | Phase | What it adds | Status |
 |---|---|---|---|
-| 15 | **Voice** | Wake word "Jarvis" (tiny DS-CNN), streaming command speech recognition (small conformer with CTC), and our own text-to-speech: an acoustic model plus a neural vocoder trained on a public-domain speech dataset or your own recordings, in a calm butler-style voice. Reads persona replies, alerts, briefings and answers aloud. Always-on listening stays local | ⬜ |
+| 15 | **Voice** | Wake word "Jarvis" (tiny DS-CNN), streaming command speech recognition (small conformer with CTC), and our own text-to-speech: an acoustic model plus a neural vocoder trained on a public-domain speech dataset or your own recordings, in a calm butler-style voice. Reads persona replies, alerts, briefings and answers aloud. Always-on listening stays local | 🔨 stage 1 built (hearing): `jarvis/voice` - microphone via waveIn and playback via winsound (no packages), shared log-mel features, wake word "Jarvis" (DS-CNN on your 40 recordings vs 105k Speech Commands words, read books, your commands and "Jar..." halves; threshold set for <= 0.5 false wake-ups per hour of LibriSpeech talk), speech recognition (12-block Conformer-CTC, ~10M params, LibriSpeech clean-100 + your commands x20, SpecAugment, speed/room/noise) decoded with a command word model built from the intent generators plus your apps/folders, spoken numbers <-> digits, endpointing, push-to-talk Ctrl+Alt+V, spoken replies via Windows' voice until stage 2; `record_voice.bat`, `train_voice.bat` (resumable). Stage 2 next: our own voice (LJSpeech base -> CMU ARCTIC awb) |
 
 ## Stage G: Everywhere
 | # | Phase | What it adds | Status |

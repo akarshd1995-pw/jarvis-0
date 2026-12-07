@@ -936,6 +936,36 @@ class CommandBar:
         threading.Thread(target=work, daemon=True, name="command").start()
         return "break"
 
+    def voice_submit(self, text: str, on_reply=None) -> bool:
+        """Phase 15: a command you said. Shown like a typed one; on_reply(result) gets the answer (to speak it)."""
+        if self.busy or self._pending_confirm is not None:
+            return False
+        try:
+            self.show()
+        except Exception:
+            pass
+        self.history.append(text)
+        self.hist_i = len(self.history)
+        self.busy = True
+        self.orb.set("thinking")
+        self._add("you", "🎙 " + text)
+        self.entry.configure(state="disabled")
+        self._show_thinking()
+
+        def work():
+            try:
+                result = self.on_submit(text)
+            except Exception as e:
+                result = f"Something went wrong: {e}"
+            self.post("result", result)
+            if on_reply:
+                try:
+                    on_reply(result)
+                except Exception:
+                    pass
+        threading.Thread(target=work, daemon=True, name="voice-command").start()
+        return True
+
     def _finish(self, result: str):
         if getattr(self, "away", False):            # it stepped aside to click: answer with a note, keep focus where it is
             self.away = False

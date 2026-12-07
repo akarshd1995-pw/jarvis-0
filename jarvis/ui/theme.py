@@ -25,7 +25,7 @@ GREEN = "#4ade80"
 AMBER = "#fbbf24"
 RED = "#f87171"
 
-STATE = {"idle": ACCENT, "thinking": VIOLET, "success": GREEN, "error": AMBER, "alert": RED}
+STATE = {"idle": ACCENT, "thinking": VIOLET, "success": GREEN, "error": AMBER, "alert": RED, "listening": GREEN}
 
 # Chat text size (Settings -> General): the command bar and toasts scale with it.
 SIZES = {"normal": 1.0, "large": 1.15, "extra large": 1.3}

@@ -24,8 +24,8 @@ BG, PANEL, CARD, LINE = Th.BG, Th.SURFACE, Th.RAISED, Th.BORDER
 TEXT, MUTED, FAINT = Th.TEXT, Th.MUTED, Th.FAINT
 STATE_COLORS = dict(Th.STATE)
 STATE_LABELS = {"idle": "Standing by", "thinking": "Working on it", "success": "Done", "error": "Needs attention",
-                "alert": "Warning"}
-STATE_SPEED = {"idle": 1.0, "thinking": 6.5, "success": 2.5, "error": 2.0, "alert": 3.5}
+                "alert": "Warning", "listening": "Listening"}
+STATE_SPEED = {"idle": 1.0, "thinking": 6.5, "success": 2.5, "error": 2.0, "alert": 3.5, "listening": 4.5}
 W, H, PAD = 340, 500, 16
 
 

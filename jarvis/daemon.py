@@ -1550,6 +1550,51 @@ def _cli_confirm(tier: Tier, summary: str, items: list[str]) -> bool:
     return input("Proceed? [y/N] ").strip().lower() in ("y", "yes")
 
 
+def start_voice(jarvis, bar, config, hud=None):
+    """Phase 15: the wake word "Jarvis" (if trained), the push-to-talk hotkey, spoken replies."""
+    from .ui.hotkey import HotkeyThread
+    from .ui.command_bar import Toast
+    from .ui import theme as UI
+    from .voice import speak as S
+    from .voice.asr import get_asr
+    from .voice.listener import Listener
+    from .voice.wake import Wake
+    from .voice.words import personal_words
+    ck = Path(__file__).resolve().parents[1] / "checkpoints"
+    words = personal_words(config.data_dir)
+    told = {"untrained": False}
+
+    def on_reply(result: str):
+        if config.voice_reply:
+            S.say(bar._split(result)[0] or result)
+
+    def on_text(text: str):
+        if not text:
+            if get_asr(ck, words) is None:
+                if not told["untrained"]:
+                    told["untrained"] = True
+                    S.say("My speech recognition isn't trained yet. Record your voice and run train voice, "
+                          "then I'll be all ears.")
+                    bar.post("call", lambda: Toast(bar.root, "Voice", "Speech recognition isn't trained yet: run "
+                                                   "record_voice.bat, then train_voice.bat.", UI.ACCENT, seconds=12))
+                return
+            S.say("Sorry, I didn't catch that.")
+            return
+        bar.post("call", lambda: bar.voice_submit(text, on_reply))
+
+    def on_state(state: str):
+        if hud is not None and state in ("listening", "thinking", "waiting", "off"):
+            look = {"listening": "listening", "thinking": "thinking"}.get(state, "idle")
+            bar.post("call", lambda: hud.set_state(look, 0.0))
+    listener = Listener(on_text, lambda: get_asr(ck, words),
+                        (lambda: Wake.load(ck)) if config.voice_wake else None, on_state=on_state)
+    jarvis.voice = listener
+    if listener.start():
+        log.info("voice: listening for 'Jarvis'")
+    HotkeyThread(config.voice_hotkey, lambda: listener.begin("hotkey"), hotkey_id=3).start()
+    return listener
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="jarvis")
     ap.add_argument("--cli", action="store_true", help="terminal mode instead of the command bar")
@@ -1716,6 +1761,11 @@ def main() -> None:
             jarvis.hooks["focus_hud"] = lambda text: bar.post("call", lambda: hud.set_focus(text))
             jarvis.hooks["hud_hide"] = lambda hide: bar.post("call", lambda: hud.game_hide(hide))
             HotkeyThread(config.hud_hotkey, lambda: bar.post("call", hud.toggle), hotkey_id=2).start()
+            if config.voice_enabled:
+                try:
+                    start_voice(jarvis, bar, config, hud)
+                except Exception as e:             # no microphone, no trained models: Jarvis still works typed
+                    log.warning("voice unavailable: %s", e)
         except Exception as e:     # never let the HUD stop Jarvis from starting
             log.warning("HUD unavailable: %s", e)
             hud = None

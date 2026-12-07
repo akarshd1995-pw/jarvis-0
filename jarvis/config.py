@@ -117,6 +117,10 @@ class Config:
     chat_model: bool = True                 # phase 27: Jarvis-LM for small talk, once trained and above the bar
     chat_model_below_bar: bool = False      # use it even if its grade missed the bar (your call, for testing)
     care_temp_dir: str = ""                 # phase 37: empty = Windows' own temp folder
+    voice_enabled: bool = True            # phase 15: talk to Jarvis (once its speech recognition is trained)
+    voice_wake: bool = True               # listen for "Jarvis" (only once the wake word is trained and passed)
+    voice_hotkey: str = "ctrl+alt+v"      # push to talk: listen for one command
+    voice_reply: bool = True              # read replies aloud when you spoke the command
     ui_ask_every_click: bool = False      # phase 13: ask before every click on screen, not just risky ones
     wellbeing_eyes: bool = True           # phase 34: 20-20-20 eye breaks
     wellbeing_stretch: bool = True        # stand up after an hour without a break

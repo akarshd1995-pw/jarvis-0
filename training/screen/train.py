@@ -154,7 +154,7 @@ def main(argv=None) -> int:
     amp = dict(device_type=device.type, dtype=torch.bfloat16, enabled=device.type == "cuda")
     model.train()
     for batch in loader:
-        wait_if_paused(folder / "PAUSE")
+        wait_if_paused()
         for g in opt.param_groups:
             g["lr"] = lr_at(step)
         x, heat, wh, off, mask = (t.to(device, non_blocking=True) for t in batch)

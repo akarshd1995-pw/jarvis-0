@@ -232,6 +232,38 @@ def run(log=print) -> list[Check]:
                     UI.DESKTOP = None
             check("screen: types in a box, clicks a button, copies the error", screen_steps)
 
+            def voice_turn():                               # phase 15: a pretend microphone and recogniser
+                import time as _t
+                import numpy as np
+                from .voice.listener import Listener
+                replies = []
+
+                class Mic:
+                    def __init__(self, cb):
+                        self.error = None
+
+                    def start(self):
+                        pass
+
+                    def stop(self):
+                        pass
+
+                class Heard:
+                    def transcribe(self, x):
+                        return "what time is it"
+                lst = Listener(lambda text: replies.append(j.handle(text)), lambda: Heard(), mic_factory=Mic,
+                               chimes=False)
+                lst.begin("hotkey")
+                loud = (0.3 * np.sin(np.arange(1600) / 3)).astype(np.float32)
+                for chunk in [loud] * 6 + [np.zeros(1600, np.float32)] * 10:
+                    lst.feed(chunk)
+                for _ in range(100):
+                    if replies:
+                        break
+                    _t.sleep(0.05)
+                return bool(replies) and any(c.isdigit() for c in replies[0]), (replies or ["(nothing)"])[0][:80]
+            check("voice: a spoken command is heard, understood and answered", voice_turn)
+
             # notes and journal (phase 30)
             def notes():
                 ok1 = reply_ok('note(text="call the bank about the card")')[0]

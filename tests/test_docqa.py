@@ -333,3 +333,16 @@ def test_unsure_answers_become_passages_and_the_cutoff_is_calibrated():
     cal = calibrate([(0.99, True), (0.97, True), (0.9, True), (0.8, False), (0.6, False), (0.95, True)])
     assert cal["show_at"] == 0.9 and cal["shown_right"] == 1.0
     assert calibrate([])["show_at"] == 0.85
+
+
+def test_training_logs_survive_a_windows_console(tmp_path):
+    """2026-12-07: train_reader.bat crashed printing a sample answer with ₹ to a cp1252 console."""
+    import subprocess
+    import sys
+    code = ("import sys\nfor s in (sys.stdout, sys.stderr): s.reconfigure(errors='replace')\n"
+            "print('said: \\u20b918,000')\n")
+    src = open("training/reader/train.py", encoding="utf-8").read()
+    assert 'stream.reconfigure(errors="replace")' in src
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, env={**__import__("os").environ,
+                         "PYTHONIOENCODING": "cp1252"})
+    assert out.returncode == 0

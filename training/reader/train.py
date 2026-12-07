@@ -38,6 +38,11 @@ def encode_rows(rows: list[dict], tok, max_len: int) -> list[tuple[list[int], li
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):               # Windows consoles can't print "₹": never crash on a sample
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", type=Path, default=Path("checkpoints/lm_pretrain.pt"))
     ap.add_argument("--docs", type=Path, default=Path("data/docqa"))

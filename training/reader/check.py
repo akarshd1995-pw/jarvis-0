@@ -14,6 +14,11 @@ from pathlib import Path
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):               # Windows consoles can't print "₹": never crash on a sample
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     from jarvis import docqa
     from jarvis.config import Config
     from jarvis.memory import index as MI

@@ -96,6 +96,11 @@ def grade(folder: Path, docs_test: Path, squad_dev: Path | None = None, n: int =
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):               # Windows consoles can't print "₹": never crash on a sample
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     folder = Path("checkpoints")
     res, samples = grade(folder, Path("data/docqa/test.jsonl"), Path("data/squad/squad-dev-v2.0.json"))
     for s in samples:

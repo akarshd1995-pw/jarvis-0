@@ -236,7 +236,8 @@ class Reader:
                 i, text = near                              # its words, as the document has them
                 self.stats["snapped"] = self.stats.get("snapped", 0) + 1
             conf = round(math.exp(lp), 3)
-            if gate and conf < float(self.meta.get("show_at", SHOW_AT)):
+            # never below SHOW_AT: the grade's documents are easier than yours, so its cut-off can come out too low
+            if gate and conf < max(SHOW_AT, float(self.meta.get("show_at", SHOW_AT))):
                 self.stats["unsure"] = self.stats.get("unsure", 0) + 1
                 return None
             self.stats["answers"] += 1

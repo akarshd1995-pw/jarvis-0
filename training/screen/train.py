@@ -100,6 +100,11 @@ def export(model: UIDetector, folder: Path) -> Path:
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):               # Windows consoles can't print "₹": never crash on a sample
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser()
     ap.add_argument("--steps", type=int, default=30_000)
     ap.add_argument("--batch", type=int, default=16)

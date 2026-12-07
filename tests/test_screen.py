@@ -245,3 +245,25 @@ def test_detector_training_smoke(tmp_path, monkeypatch):
     from jarvis.screen.detector import Detector
     det = Detector.load(tmp_path, require_ready=False)
     assert isinstance(det.detect(np.zeros((300, 500, 3), np.uint8)), list)
+
+
+def test_listing_sees_folders_and_files_sorted_into_them(tmp_path):
+    """2026-12-07: after the organizer filed Downloads into folders, "show pdfs in downloads" said there were none
+    and "what folders are there in downloads" listed only desktop.ini."""
+    from jarvis.config import Config
+    from jarvis.daemon import Jarvis
+    dl = tmp_path / "home" / "Downloads"
+    for sub in ("Archives", "Documents", "Images", "installers"):
+        (dl / sub).mkdir(parents=True)
+    (dl / "desktop.ini").write_text("x")
+    (dl / "Documents" / "resume.pdf").write_text("x")
+    (dl / "Documents" / "letter.pdf").write_text("x")
+    cfg = Config(data_dir=tmp_path / "data", folders={"Downloads": str(dl)}, allowed_roots=[str(tmp_path / "home")],
+                 encrypt_logs=False, persona_model=False, dialog_model=False, show_details=False, model_backend="rules")
+    cfg.data_dir.mkdir()
+    j = Jarvis(cfg, confirm=lambda *a: True, data_root=tmp_path / "data")
+    r = j.handle("show pdfs in downloads")
+    assert "two" in r.lower() and "letter.pdf" in r and "Documents" in r
+    r = j.handle("list files in downloads")
+    assert "Archives" in r and "installers" in r and "desktop.ini" not in r
+    assert j.last_results[0]["title"] == "Archives"                            # click to open the folder

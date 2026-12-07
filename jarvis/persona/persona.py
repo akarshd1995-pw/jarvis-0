@@ -138,7 +138,20 @@ class Persona:
             f = self._file_fields(d)
             if not r.items:
                 return "list_none", f
+            folders = d.get("folders") or []
+            if folders:                                   # "what's in downloads": its folders, then loose files
+                fs = ", ".join(folders[:6]) + (f", and {len(folders) - 6} more" if len(folders) > 6 else "")
+                files = [x for x in r.items if not x.endswith("\\")]
+                rest = (f" and {self._num(len(files), False)} {files_word(len(files), None)}: "
+                        + ", ".join(files[:4]) + ("..." if len(files) > 4 else "")) if files else ""
+                return "list_folders", {**f, "n_folders": self._num(len(folders), False),
+                                        "folders_word": "folder" if len(folders) == 1 else "folders",
+                                        "folders": fs, "rest": rest}
             shown = ", ".join(r.items[:5]) + (f", and {len(r.items) - 5} more" if len(r.items) > 5 else "")
+            where = d.get("where") or []
+            if where and not d.get("loose"):              # all of them in folders inside: say so
+                inside = ", ".join(where[:3]) + ("..." if len(where) > 3 else "")
+                return "list_inside", {**f, "items": shown, "inside": inside}
             return "list", {**f, "items": shown}
         if k == "open" and d.get("instead"):              # phase 44: Chrome not installed -> your default browser
             return "open_app_instead", {"name": app_name(d["name"]), "instead": d["instead"]}

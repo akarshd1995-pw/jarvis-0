@@ -390,6 +390,17 @@ LIST_HI = frames("LIST_HI", [
     "{what}{filt} {src} me {hverb}",
     "bhai {src} ki {what}{filt} {hverb}",
 ])
+LIST_FOLDERS = ["what folders are there in {src}", "which folders are in {src}", "show the folders in {src}",
+                "list folders in {src}", "what folders do i have in {src}", "show me what's in {src}",
+                "{src} me kaunse folders hain", "{src} me kya kya folders hai", "folders in {src}"]
+
+
+def gen_list_folders(c: Ctx):
+    """2026-12-07: "what folders are there in downloads" - list_files without a filter now lists folders too."""
+    src_v, S = folder(c)
+    return dsl_call("list_files", {"src": src_v}), c.rng.choice(LIST_FOLDERS).format(src=S), {}
+
+
 FILE_FRAMES = {"move": (MOVE_EN, MOVE_HI), "copy": (MOVE_EN, MOVE_HI),
                "delete": (DELETE_EN, DELETE_HI), "list": (LIST_EN, LIST_HI)}
 
@@ -2196,7 +2207,7 @@ GENERATORS = [
     (gen_remind, 15), (gen_open_app, 10), (gen_open_url, 8), (gen_open_folder, 5),
     (gen_system, 7), (gen_search, 6), (gen_search_web, 8), (gen_play, 12),
     (gen_window, 6), (gen_desktop, 3), (gen_media, 5), (gen_brightness, 3), (gen_set_volume, 3), (gen_radio, 3),
-    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4), (gen_ask_docs, 4), (gen_ui, 5),
+    (gen_screenshot, 3), (gen_record, 2.5), (gen_power, 3), (gen_training, 3), (gen_briefing, 3), (gen_maintenance, 2), (gen_directions, 4), (gen_context, 6), (gen_notes, 6), (gen_workspace, 5), (gen_focus, 5), (gen_tasks, 7), (gen_vocab, 2), (gen_wellbeing, 4), (gen_care, 4), (gen_automations, 4), (gen_organize, 4), (gen_ask_docs, 4), (gen_list_folders, 1), (gen_ui, 5),
 ]
 _FNS, _WEIGHTS = zip(*GENERATORS)
 

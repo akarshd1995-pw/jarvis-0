@@ -346,3 +346,18 @@ def test_training_logs_survive_a_windows_console(tmp_path):
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, env={**__import__("os").environ,
                          "PYTHONIOENCODING": "cp1252"})
     assert out.returncode == 0
+
+
+def test_a_document_saved_a_minute_ago_is_found(tmp_path, monkeypatch):
+    """The indexer runs every 20 minutes; a question first reads files added since."""
+    import time
+    from jarvis import docqa
+    from jarvis.memory import index as MI
+    monkeypatch.setattr(docqa, "get_reader", lambda folder, require_ready=True: None)
+    j, cfg = _jarvis(tmp_path, {"groceries.txt": "milk eggs bread " * 30})
+    idx = MI.get(cfg.data_dir)
+    idx.db.execute("INSERT OR REPLACE INTO meta VALUES ('last_crawl', ?)", (str(time.time() - 600),))
+    (tmp_path / "home" / "Documents" / "rent_agreement.txt").write_text(RENT, encoding="utf-8")   # just saved
+    r = j.handle("when is the rent due in my rent agreement")
+    assert "5th of every month" in r
+    MI.close(cfg.data_dir)

@@ -94,6 +94,14 @@ class MemoryIndex:
         self.db.execute("DELETE FROM fts WHERE rowid = ?", (rid,))
         self.db.execute("DELETE FROM docs WHERE id = ?", (rid,))
 
+    def last_crawl(self) -> float:
+        with self.lock:
+            row = self.db.execute("SELECT v FROM meta WHERE k = 'last_crawl'").fetchone()
+        try:
+            return float(row[0]) if row else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
     def crawl(self, roots: list[Path], max_files: int = MAX_FILES, budget_s: float | None = None) -> dict:
         """Index new/changed files under roots, drop deleted ones. Returns counts."""
         t0 = time.time()

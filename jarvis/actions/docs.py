@@ -25,6 +25,26 @@ def _row(p) -> dict:
             "page": p.page}
 
 
+def _catch_up(idx, config, older_than_s: float = 120, budget_s: float = 6) -> dict | None:
+    """The indexer reads new files every 20 minutes; before answering, read any added since (a quick look, at most
+    a few seconds: only new or changed files are opened)."""
+    import time
+    if time.time() - idx.last_crawl() < older_than_s:
+        return None
+    roots = []
+    for name in getattr(config, "memory_folders", []) or []:
+        try:
+            p = config.resolve_folder(name)
+        except Exception:
+            continue
+        if p.is_dir() and p not in roots:
+            roots.append(p)
+    try:
+        return idx.crawl(roots, budget_s=budget_s) if roots else None
+    except Exception:
+        return None
+
+
 def ask_docs(args: dict, ctx: Ctx, dry_run: bool) -> ActionResult:
     from .. import docqa
     question = str(args["question"]).strip()
@@ -37,6 +57,7 @@ def ask_docs(args: dict, ctx: Ctx, dry_run: bool) -> ActionResult:
     if ctx.config.memory_meaning:
         from ..memory.meaning import get_embedder
         emb = get_embedder(CHECKPOINTS, searching=True)
+    _catch_up(idx, ctx.config)                          # a file you saved a minute ago counts too
     passages = docqa.find_passages(question, idx, emb)
     base = {"question": question, "indexed": idx.count()}
     if not passages:
